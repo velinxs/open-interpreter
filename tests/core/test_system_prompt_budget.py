@@ -20,7 +20,17 @@ from tests.support.scripted_session import SCRIPT
 # every later request; without the model line the model invents an answer when
 # asked what it runs on). Raise it only for a stated addition, never to make a
 # red test green.
-SYSTEM_PROMPT_TOKEN_BUDGET = 1650
+#
+# 1650 -> 1665 for the distribution and desktop lines (+21 tokens measured:
+# "Ubuntu 26.04.1 LTS" and "GNOME/Wayland (XWayland :0)"). The addition pays
+# for itself in avoided turns rather than in prompt size: without them the
+# model probes. A real session spent twelve turns discovering it could not
+# screenshot a Wayland desktop, and "Linux" alone does not choose between apt,
+# dnf and pacman. Both lines are stable for the session, so they sit inside the
+# prefix a provider caches and cost nothing after the first request. The kernel
+# release was deliberately left out of the OS line; it added eleven more tokens
+# and `uname -r` answers it on demand.
+SYSTEM_PROMPT_TOKEN_BUDGET = 1665
 _enc = tiktoken.get_encoding("cl100k_base")
 
 

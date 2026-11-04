@@ -27,6 +27,92 @@ def get_location_info():
     return "\n".join(location_parts) if location_parts else "Location: Unknown"
 
 
+def operating_system():
+    """The OS as a person would name it, not just the kernel.
+
+    ``platform.system()`` answers "Linux", which is not enough to choose a
+    package manager, a service manager or a config path — the model guessed
+    from the shell prompt or asked. The distribution and version come from
+    /etc/os-release via the stdlib; macOS and Windows carry their version in
+    ``platform`` itself.
+    """
+    system = platform.system()
+    try:
+        if system == "Linux":
+            kernel = f"{system} {platform.release()}".strip()
+            try:
+                release = platform.freedesktop_os_release()
+            except (OSError, AttributeError):
+                # No /etc/os-release (distroless, scratch, some BSDs): the
+                # kernel version is still more than "Linux" on its own, so fall
+                # back to it rather than losing the line's detail entirely.
+                return kernel
+            name = release.get("PRETTY_NAME") or release.get("NAME")
+            # Distribution only, no kernel release. The distro decides the
+            # package manager and the config paths, which almost every task
+            # touches; the kernel version is decisive rarely and costs about
+            # eleven tokens on every request, because version strings tokenize
+            # badly. `uname -r` answers it in one cheap command when it matters.
+            return name or kernel
+        if system == "Darwin":
+            version = platform.mac_ver()[0]
+            return f"macOS {version}" if version else "macOS"
+        if system == "Windows":
+            version = platform.release()
+            return f"Windows {version}" if version else "Windows"
+    except (OSError, AttributeError, ValueError):
+        pass
+    return system or "unknown"
+
+
+def desktop_environment():
+    """The graphical session code will run in, or None when there is none.
+
+    Whether a desktop exists at all, and whether it is Wayland or X11, decides
+    which commands can possibly work. Screen capture and synthetic input go
+    through X11 (pyautogui), which under Wayland reaches XWayland clients only;
+    the clipboard is wl-copy on one and xclip on the other. None of this was in
+    the prompt, so the model attempted screenshots over SSH where there is no
+    display, and offered xclip on a Wayland desktop.
+
+    Only reported for Linux and the BSDs, where these variables mean something.
+    macOS and Windows always have a native window server, and their absence of
+    XDG variables would otherwise read as "no desktop" on a working laptop.
+    """
+    if platform.system() in ("Darwin", "Windows"):
+        return None
+
+    wayland = os.environ.get("WAYLAND_DISPLAY", "").strip()
+    x11 = os.environ.get("DISPLAY", "").strip()
+    session = os.environ.get("XDG_SESSION_TYPE", "").strip().lower()
+
+    if not wayland and not x11:
+        # Worth stating rather than omitting: it is the difference between "try
+        # a screenshot" and "say that this host has no screen".
+        return "none (headless: no DISPLAY or WAYLAND_DISPLAY)"
+
+    # XDG_SESSION_TYPE is authoritative where it is set; fall back to which
+    # socket exists. A Wayland session usually also runs XWayland, so DISPLAY
+    # being set does not make it an X11 session — which is the distinction that
+    # matters, because X11 tooling then only half works.
+    if session in ("wayland", "x11", "tty"):
+        server = {"wayland": "Wayland", "x11": "X11", "tty": "no window server"}[session]
+    else:
+        server = "Wayland" if wayland else "X11"
+
+    # Terse on purpose: this ships with every request, so it carries the facts
+    # that change what a command can do (which server, and whether an X display
+    # exists) and spends no tokens on prose around them.
+    detail = f" (XWayland {x11})" if server == "Wayland" and x11 else (f" ({x11})" if x11 else "")
+
+    # "ubuntu:GNOME" and "pop:GNOME" both mean GNOME; the vendor prefix is noise.
+    raw_desktop = os.environ.get("XDG_CURRENT_DESKTOP", "").strip()
+    parts = [part for part in raw_desktop.split(":") if part]
+    desktop = parts[-1] if parts else ""
+
+    return f"{desktop}/{server}{detail}" if desktop else f"{server}{detail}"
+
+
 def system_information(interpreter):
     """The block appended to the very end of every system prompt.
 
@@ -38,9 +124,14 @@ def system_information(interpreter):
     lines = [
         "## System Information",
         "",
-        f"- User: {getpass.getuser()} on {platform.system()}",
+        f"- User: {getpass.getuser()} on {operating_system()}",
         get_location_info().rstrip(),
     ]
+    # Before $PWD, because it is stable for the life of the session and so can
+    # sit inside the cached prefix.
+    desktop = desktop_environment()
+    if desktop:
+        lines.append(f"- Desktop: {desktop}")
     model = getattr(getattr(interpreter, "llm", None), "model", None)
     if model:
         lines.append(f"- You are: {model}")
