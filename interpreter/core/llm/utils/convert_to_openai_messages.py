@@ -253,12 +253,18 @@ def convert_to_openai_messages(
                     f"```{message['format']}\n{message['content']}\n```"
                 )
 
-        elif message["type"] == "console" and message["format"] == "output":
+        elif message["type"] == "console" and message.get("format") == "output":
+            # A console message can arrive with no content key at all — an
+            # execution that produced nothing, or a chunk assembled by a path
+            # that never set one. The old code noticed this, printed "What is
+            # this??" and then raised KeyError on the very next line, so the
+            # diagnostic only ever preceded the crash it was describing.
+            # Defaulting to empty text lets both paths below report "No output"
+            # the way they do for an empty string.
+            message["content"] = message.get("content", "")
             if function_calling:
                 new_message["role"] = "function"
                 new_message["name"] = last_tool_name
-                if "content" not in message:
-                    print("What is this??", message)
                 if type(message["content"]) != str:
                     if interpreter.debug:
                         print("\n\n\nStrange chunk found:", message, "\n\n\n")
@@ -296,7 +302,7 @@ def convert_to_openai_messages(
                     # If no vision, we only support the format of "description"
                     continue
 
-                if "base64" in message["format"]:
+                if "base64" in message.get("format", ""):
                     # Extract the extension from the format, default to 'png' if not specified
                     if "." in message["format"]:
                         extension = message["format"].split(".")[-1]
@@ -305,7 +311,7 @@ def convert_to_openai_messages(
 
                     encoded_string = message["content"]
 
-                elif message["format"] == "path":
+                elif message.get("format") == "path":
                     image_path = message["content"]
                     if not os.path.exists(image_path):
                         new_message = {

@@ -2,6 +2,8 @@ import base64
 import json
 import os
 
+import pytest
+
 from interpreter.core.llm.utils.convert_to_openai_messages import convert_to_openai_messages
 
 
@@ -437,3 +439,53 @@ def test_undecodable_bytes_fall_back_to_declared_format():
     url = _image_url(out)
     assert url.startswith("data:image/png;base64,")
     assert url.split("base64,")[1] == base64.b64encode(b"this is not an image at all").decode()
+
+
+# ── Messages missing the keys the converter indexes ──────────────────────────
+# Ported from endolith/open-interpreter 1639dd16 ("guard missing content and
+# format keys in convert_to_openai_messages"), which rework had not picked up.
+
+
+def test_a_console_message_without_content_does_not_raise():
+    """An output chunk with no content key must convert, not KeyError.
+
+    The converter indexed message["content"] one line after noticing the key
+    was absent and printing "What is this??", so the diagnostic only ever
+    preceded the crash it described. An execution that produced nothing should
+    read as "No output", the same as an empty string.
+    """
+    fake = _FakeInterpreter()
+    fake.code_output_sender = "user"   # the documented default
+    converted = convert_to_openai_messages(
+        [{"role": "computer", "type": "console", "format": "output"}],
+        function_calling=False,
+        interpreter=fake,
+    )
+
+    assert converted, "the message should survive conversion"
+
+
+def test_a_console_message_without_content_converts_in_function_calling_mode():
+    """Same message, the other branch: function_calling has its own content read."""
+    converted = convert_to_openai_messages(
+        [{"role": "computer", "type": "console", "format": "output"}],
+        function_calling=True,
+        interpreter=_FakeInterpreter(),
+    )
+
+    assert converted
+
+
+def test_an_image_without_a_format_reports_that_rather_than_keyerror():
+    """A format-less image must reach the explicit error, not an index crash.
+
+    The branch tested `"base64" in message["format"]` before the code that
+    raises "Format of the image is not specified", so a message with no format
+    died on the lookup and the helpful error was unreachable.
+    """
+    with pytest.raises(Exception, match="Format of the image is not specified"):
+        convert_to_openai_messages(
+            [{"role": "user", "type": "image", "content": "whatever"}],
+            vision=True,
+            interpreter=_FakeInterpreter(),
+        )
