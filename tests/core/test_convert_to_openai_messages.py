@@ -489,3 +489,63 @@ def test_an_image_without_a_format_reports_that_rather_than_keyerror():
             vision=True,
             interpreter=_FakeInterpreter(),
         )
+
+
+# ── The merge pass after an image ────────────────────────────────────────────
+# Ported from endolith/open-interpreter 827fa18e ("stop the merge pass
+# fabricating an empty message after an image").
+
+
+def _fake_for_merge():
+    fake = _FakeInterpreter()
+    fake.code_output_sender = "user"
+    return fake
+
+
+def test_no_empty_message_is_fabricated_after_an_image():
+    """An image between two differently-roled messages must not produce an empty turn.
+
+    The merge loop tracked the current role across string messages only. A
+    list-content message (an image) flushed the pending text but left the role
+    behind, so the next message of a different role hit the role-changed branch
+    and flushed an empty group under the stale role first. With the default
+    code_output_sender="user" that is one empty message per screenshot cycle,
+    and some providers reject an empty assistant turn outright.
+    """
+    merged = convert_to_openai_messages(
+        [
+            {"role": "assistant", "type": "message", "content": "Looking."},
+            {"role": "computer", "type": "image", "format": "base64.png", "content": "iVBORw0KGgo="},
+            {"role": "user", "type": "message", "content": "What do you see?"},
+        ],
+        function_calling=False,
+        vision=True,
+        interpreter=_fake_for_merge(),
+    )
+
+    empties = [m for m in merged if m.get("content") == ""]
+    assert not empties, f"merge fabricated empty message(s): {empties}"
+
+
+def test_the_final_group_joins_like_every_other_group():
+    """The last run of same-role messages uses the same separator as the rest.
+
+    It used to join with a space while every earlier group joined with a
+    newline, so identical content rendered differently depending only on
+    whether it happened to fall last.
+    """
+    merged = convert_to_openai_messages(
+        [
+            {"role": "user", "type": "message", "content": "first"},
+            {"role": "user", "type": "message", "content": "second"},
+        ],
+        function_calling=False,
+        interpreter=_fake_for_merge(),
+    )
+
+    # Assert the separator, not the whole string: a user message may carry a
+    # "[YYYY-MM-DD HH:MM]" prefix, which is not what this test is about.
+    content = merged[-1]["content"]
+    assert content.startswith("first\n"), content
+    assert "second" in content
+    assert "first second" not in content, "the final group still joins with a space"

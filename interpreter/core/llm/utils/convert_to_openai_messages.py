@@ -561,12 +561,20 @@ def convert_to_openai_messages(
                     current_content = []
                     current_extra = {}
                 combined_messages.append(message)
+                # A non-string message (an image) ends the group, so forget its
+                # role as well. Keeping it meant the next message of a different
+                # role took the role-changed branch above and flushed an empty
+                # group under the stale role first — {"role": ..., "content": ""}
+                # appended to every request. With the default
+                # code_output_sender="user", every screenshot cycle produced one.
+                current_role = None
 
-        # Add the last message
+        # Add the last message. Through _flush like every other group, so the
+        # final one joins with a newline rather than a space; the two separators
+        # were a historical accident, and a group's rendering should not depend
+        # on whether it happened to be last.
         if current_content:
-            msg = {"role": current_role, "content": " ".join(current_content)}
-            msg.update(current_extra)
-            combined_messages.append(msg)
+            _flush(current_role, current_content, current_extra)
 
         new_messages = combined_messages
 
