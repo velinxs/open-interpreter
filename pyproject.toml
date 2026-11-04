@@ -1,6 +1,13 @@
 [project]
 name = "open-interpreter"
-version = "0.4.3"
+# PEP 440 local version. PyPI also publishes an open-interpreter 0.4.3, which is
+# different code, and nothing in a bare "0.4.3" said which one was installed —
+# a stray `pip install open-interpreter` into user site shadowed this fork's
+# entry point and the version string gave no clue. The +rework suffix makes the
+# difference visible in `interpreter --version`, in importlib.metadata, and in
+# telemetry/debug output. It also makes the package unpublishable to PyPI by
+# construction, since local versions are rejected on upload.
+version = "0.4.3+rework"
 description = "Let language models run code"
 readme = "README.md"
 requires-python = ">=3.12,<4"
