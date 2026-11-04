@@ -72,6 +72,15 @@ def _terminate_live_terminals():
 
 atexit.register(_terminate_live_terminals)
 
+# A forked child inherits this registry, but every terminal in it belongs to the
+# parent. Without this, an ordinary child exit runs the hook above and shuts down
+# the parent's Jupyter kernels and shells — the parent's session dies because
+# something unrelated forked and returned. Nothing in this package forks, but
+# anything running in-process can (multiprocessing's default start method is
+# fork on Linux). Guarded because register_at_fork does not exist on Windows.
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=_LIVE_TERMINALS.clear)
+
 
 class Terminal:
     def __init__(self, interpreter):
