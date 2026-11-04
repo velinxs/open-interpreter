@@ -17,12 +17,20 @@ except:
 
 pyautogui = lazy_import("pyautogui")
 
-# Check if there's a display available
-try:
-    # Attempt to get the screen size
-    pyautogui.size()
-except:
-    pyautogui = None
+# There used to be a `pyautogui.size()` probe here, at module level, to "check
+# if there's a display available", setting `pyautogui = None` when it failed.
+# It defeated the thing it sat next to: touching a real attribute forces the
+# lazy import, so merely constructing an interpreter pulled in pyautogui and —
+# through pyscreeze — cv2, on every run, headless sandboxes included. The
+# comment on Display.__init__ below still says the width/height properties
+# exist "to prevent pyautogui from importing until it's needed", which this
+# probe had already made impossible.
+#
+# Its `None` fallback was also the bug lazy_import now avoids: a later call
+# failed as "'NoneType' object has no attribute 'screenshot'", naming neither
+# the display problem nor the package. Without the probe, the first real use
+# raises the actual error — a display connection failure, or an ImportError
+# naming the missing package — which is what a caller can act on.
 
 np = lazy_import("numpy")
 screeninfo = lazy_import("screeninfo")

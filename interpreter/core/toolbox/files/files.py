@@ -221,7 +221,12 @@ class Files:
         Example:
             >>> toolbox.files.search("where is the login logic", path="src")
         """
-        if aifs is None:
+        # Falsy rather than None: a missing optional package now comes back as
+        # a placeholder that explains itself on use (see lazy_import). This
+        # message is kept because it says more than the generic one — aifs
+        # pulls chroma and downloads a model, which is worth knowing before
+        # installing it.
+        if not aifs:
             raise ImportError(
                 "Semantic file search requires the 'aifs' package. Install with: pip install aifs\n"
                 "Note: aifs uses chroma and downloads an embedding model on first use. For PDF/Office/images, "

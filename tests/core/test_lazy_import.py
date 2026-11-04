@@ -38,14 +38,85 @@ def fake_module(tmp_path, monkeypatch):
         sys.modules.pop(name, None)
 
 
-def test_a_missing_optional_module_is_none_rather_than_an_error():
-    """A package that is not installed comes back as None.
+def test_a_missing_optional_module_does_not_raise_at_import_time():
+    """An absent optional package must not turn importing the interpreter into a crash.
 
-    This is the entire point of the `optional` default: the toolbox modules
-    check the result for None and disable the feature. Raising here would
-    turn an absent optional dependency into a startup crash.
+    This is the entire point of the `optional` default. What comes back is a
+    placeholder rather than the module, and it must be falsy so the
+    `if not module:` guard a caller writes to disable a feature keeps working.
     """
-    assert lazy_import("oi_no_such_module_xyz_123") is None
+    missing = lazy_import("oi_no_such_module_xyz_123")
+
+    assert missing is not None, "None defers the failure to a frame that cannot explain it"
+    assert not missing, "callers disable optional features with a falsy check"
+
+
+def test_using_a_missing_optional_module_names_it_and_the_fix():
+    """The error must identify the package, not blame NoneType.
+
+    Still an AttributeError, which is what a missing optional package already
+    raised when it was None — so no caller's except clause changes meaning.
+
+    Returning None meant `toolbox.display.info()` failed as "'NoneType' object
+    has no attribute 'get_monitors'" — three frames from the cause, naming
+    neither the package nor the remedy. That cost a session a dozen turns of
+    probing and an attempted install into the wrong environment.
+    """
+    missing = lazy_import("oi_no_such_module_xyz_123")
+
+    with pytest.raises(AttributeError) as caught:
+        missing.some_function()
+
+    message = str(caught.value)
+    assert "oi_no_such_module_xyz_123" in message, "the package must be named"
+    assert "some_function" in message, "say which use failed"
+    assert "pip install" in message, "say how to fix it"
+
+
+def test_introspecting_a_missing_module_does_not_raise_importerror():
+    """repr() and hasattr() must work on the placeholder, or error printing breaks.
+
+    repr() of a module reads __file__ and __spec__, and pytest and mock probe
+    attributes like __func__. Raising ImportError for those meant the printer
+    detonated while rendering the object and buried the error actually being
+    reported — which is the same trap _LAZY_SAFE_ATTRS exists to avoid for the
+    lazy placeholder.
+    """
+    missing = lazy_import("oi_no_such_module_xyz_123")
+
+    repr(missing)  # must not raise
+    assert not hasattr(missing, "__func__")
+    with pytest.raises(AttributeError):
+        missing.__func__
+
+    # The probe that actually broke unittest.mock.patch: inspect does
+    # `getattr(f, "_is_coroutine_marker", None)`, and getattr's default only
+    # swallows AttributeError, so a plain ImportError here crashes the caller.
+    assert getattr(missing, "_is_coroutine_marker", None) is None
+    assert getattr(missing, "anything_at_all", "fallback") == "fallback"
+
+
+def test_a_known_optional_package_names_the_extra_that_ships_it(monkeypatch):
+    """For packages the project itself ships, point at the extra, not the raw name.
+
+    `pip install screeninfo` works but leaves the rest of the OS extras
+    missing, so the next call fails the same way. Naming the extra fixes the
+    whole feature in one command.
+
+    Uses a module name that cannot exist rather than a real one like
+    screeninfo: lazy_import returns early for anything already in sys.modules,
+    so a genuinely installed package would never reach the missing-module path
+    and the test would pass without exercising it.
+    """
+    import interpreter.core.utils.lazy_import as module_under_test
+
+    monkeypatch.setitem(module_under_test._PROVIDING_EXTRA, "oi_absent_pkg_for_test", "os")
+    missing = module_under_test.lazy_import("oi_absent_pkg_for_test")
+
+    with pytest.raises(AttributeError) as caught:
+        missing.get_monitors()
+
+    assert "open-interpreter[os]" in str(caught.value)
 
 
 def test_introspecting_a_broken_module_never_executes_it(fake_module):

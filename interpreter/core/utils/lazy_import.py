@@ -24,6 +24,79 @@ _LAZY_SAFE_ATTRS = frozenset(
 )
 
 
+# Which optional extra ships each package, so the error can name the command
+# that fixes it instead of leaving the reader to search pyproject.toml.
+_PROVIDING_EXTRA = {
+    "cv2": "os",
+    "plyer": "os",
+    "pyautogui": "os",
+    "pytesseract": "os",
+    "pywinctl": "os",
+    "screeninfo": "os",
+    "timm": "os",
+    "easyocr": "local",
+    "torch": "local",
+    "transformers": "local",
+}
+
+
+class MissingModuleError(AttributeError):
+    """Raised when code uses an optional package that is not installed.
+
+    An AttributeError rather than an ImportError, for two reasons.
+
+    Introspection probes objects with `getattr(obj, name, default)`, and
+    getattr's default only swallows AttributeError — so an ImportError here
+    turns every such probe into a crash. inspect.iscoroutinefunction does
+    exactly that (`getattr(f, "_is_coroutine_marker", None)`), which alone is
+    enough to break unittest.mock.patch on a module that is merely absent.
+    Subclassing both is not an option: ImportError and AttributeError have
+    incompatible instance layouts, so the class statement itself fails.
+
+    It is also what callers already handle. Before this, a missing optional
+    package was None and its use raised AttributeError; keeping that type means
+    the message improves without any caller's except clause changing meaning.
+    """
+
+
+class _MissingModule(types.ModuleType):
+    """Stands in for an optional package that is not installed.
+
+    Returning None made every use fail several frames away from the cause:
+    `toolbox.display.info()` reported "'NoneType' object has no attribute
+    'get_monitors'", which names neither the missing package nor the fix, so
+    the failure read as an interpreter bug. A model shown that spent a dozen
+    turns probing and then tried to pip-install into the wrong environment.
+
+    Falsy on purpose, so the `if not module:` guard a caller writes to disable
+    a feature keeps working — the one thing the None return did well.
+    """
+
+    def __bool__(self):
+        return False
+
+    def __getattr__(self, attr):
+        # Dunder lookups are pure introspection — repr() reads __file__ and
+        # __spec__, copy and pickle ask for __reduce__ — and there is no use to
+        # explain, so answer them as a plain missing attribute without building
+        # a message. Everything else raises MissingModuleError, which is also
+        # an AttributeError so that `getattr(mod, name, default)` probes still
+        # get their default instead of blowing up.
+        if attr.startswith("__") and attr.endswith("__"):
+            raise AttributeError(attr)
+
+        name = object.__getattribute__(self, "__name__")
+        extra = _PROVIDING_EXTRA.get(name)
+        fix = (
+            f"Install it with: pip install 'open-interpreter[{extra}]'"
+            if extra
+            else f"Install it with: pip install {name}"
+        )
+        raise MissingModuleError(
+            f"'{name}' is not installed, so {name}.{attr} is unavailable.\n{fix}"
+        )
+
+
 class _LazyPlaceholder(types.ModuleType):
     """Module placeholder that imports the real module on first real use.
 
@@ -81,7 +154,12 @@ def lazy_import(name, optional=True):
         spec = None
     if spec is None:
         if optional:
-            return None  # Do not raise an error if the module is optional
+            # Not an error here — importing the interpreter must not fail over
+            # an optional package — but not None either, because None defers
+            # the failure to a frame that cannot explain it. The placeholder
+            # stays quiet until something actually uses the module, then says
+            # what is missing and how to install it.
+            return _MissingModule(name)
         else:
             raise ImportError(f"Module '{name}' cannot be found")
 
