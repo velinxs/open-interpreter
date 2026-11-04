@@ -57,7 +57,6 @@ def cli(monkeypatch, tmp_path):
 
     run = Run()
     interpreter = run.interpreter
-    interpreter.disable_telemetry = True
     monkeypatch.setattr(interpreter, "chat", lambda *a, **kw: run.chats.append(a))
     monkeypatch.setattr(interpreter, "display_message", lambda *a, **kw: None)
 
@@ -215,26 +214,14 @@ def test_cli_flags_override_the_profile(cli):
 def test_omitted_flags_do_not_clobber_profile_settings(cli):
     """A flag the user did not pass leaves the profile's value alone.
 
-    set_attributes skips None, which is why most flags default to None. A
-    default of False instead would quietly switch off every boolean the
-    profile turned on — disable_telemetry is called out in the flag table for
-    this reason.
+    set_attributes skips None, which is why boolean flags carry no default in
+    the table. A default of False instead would quietly switch off every
+    boolean the profile turned on, and the user would never be told which
+    setting had been ignored.
     """
-    cli.profile_hook = lambda interp: setattr(interp, "disable_telemetry", True)
+    cli.profile_hook = lambda interp: setattr(interp, "loop", True)
     cli()
-    assert cli.interpreter.disable_telemetry is True
-
-
-def test_disable_telemetry_env_var_is_honoured(cli, monkeypatch):
-    """DISABLE_TELEMETRY=true switches telemetry off without a flag or profile edit.
-
-    It is the only opt-out available to someone running OI from a script they
-    do not control.
-    """
-    cli.profile_hook = lambda interp: setattr(interp, "disable_telemetry", False)
-    monkeypatch.setenv("DISABLE_TELEMETRY", "TRUE")
-    cli()
-    assert cli.interpreter.disable_telemetry is True
+    assert cli.interpreter.loop is True
 
 
 def test_no_highlight_active_line_flag(cli):
@@ -481,7 +468,6 @@ def test_server_mode_skips_the_api_key_prompt(cli, monkeypatch):
             self.auto_run_mode = "prompt"
             self.safe_mode = "off"
             self.offline = False
-            self.disable_telemetry = True
             self.highlight_active_line = True
 
         def display_message(self, *a, **kw):

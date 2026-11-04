@@ -183,15 +183,6 @@ def build_arguments(interpreter):
             "attribute": {"object": interpreter, "attr_name": "loop"},
         },
         {
-            "name": "disable_telemetry",
-            "nickname": "dt",
-            "help_text": "disables sending of basic anonymous usage stats",
-            "type": bool,
-            # default must be None (not False) so set_attributes does not overwrite
-            # disable_telemetry: true from the user's profile when the flag is omitted.
-            "attribute": {"object": interpreter, "attr_name": "disable_telemetry"},
-        },
-        {
             "name": "offline",
             "nickname": "o",
             "help_text": "turns off all online features (except the language model, if it's hosted)",

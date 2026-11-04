@@ -29,7 +29,6 @@ def server(monkeypatch):
     monkeypatch.delenv("INTERPRETER_API_KEY", raising=False)
     ai = AsyncInterpreter()
     ai.offline = True
-    ai.disable_telemetry = True
     client = TestClient(ai.server.app)
     yield ai, client
     try:

@@ -36,6 +36,5 @@ def install_fake_llm(interpreter, replies):
     llm.max_tokens = 4096
     llm._is_loaded = True
     interpreter.offline = True
-    interpreter.disable_telemetry = True
     interpreter.auto_run = True
     return fake

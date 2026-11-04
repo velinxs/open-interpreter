@@ -22,7 +22,6 @@ def interpreter(monkeypatch):
     interp.plain_text_display = True
     interp.auto_run = True
     interp.offline = True
-    interp.disable_telemetry = True
 
     script = {"chunks": []}
 

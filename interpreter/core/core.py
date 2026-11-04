@@ -32,7 +32,6 @@ from .utils.execution_allowlist import (
     should_require_execution_confirmation,
 )
 from .utils.prompt_choice import prompt_choice
-from .utils.telemetry import send_telemetry
 from .utils.truncate_output import truncate_output
 
 # After this many user messages, run one extra completion to rename the JSON once
@@ -78,7 +77,6 @@ class OpenInterpreter:
             "Let me know what you'd like to do next.",
             "Please provide more information.",
         ],
-        disable_telemetry=False,
         in_terminal_interface=False,
         conversation_history=True,
         conversation_filename=None,
@@ -141,7 +139,6 @@ class OpenInterpreter:
         # `strip_redundant_code: false` when the rewriting gets in the way.
         self.strip_redundant_code = True
         self.shrink_images = shrink_images
-        self.disable_telemetry = disable_telemetry
         self.in_terminal_interface = in_terminal_interface
         self.multi_line = multi_line
         self.contribute_conversation = contribute_conversation
@@ -229,27 +226,13 @@ class OpenInterpreter:
             self._auto_run_mode = normalize_auto_run_mode(value)
 
     @property
-    def anonymous_telemetry(self) -> bool:
-        return not self.disable_telemetry and not self.offline
-
-    @property
     def will_contribute(self):
-        overrides = self.offline or not self.conversation_history or self.disable_telemetry
+        overrides = self.offline or not self.conversation_history
         return self.contribute_conversation and not overrides
 
     def chat(self, message=None, display=True, stream=False, blocking=True):
         try:
             self.responding = True
-            if self.anonymous_telemetry:
-                message_type = type(message).__name__  # Only send message type, no content
-                send_telemetry(
-                    "started_chat",
-                    properties={
-                        "in_terminal_interface": self.in_terminal_interface,
-                        "message_type": message_type,
-                        "os_mode": self.os,
-                    },
-                )
 
             if not blocking:
                 chat_thread = threading.Thread(
@@ -274,18 +257,6 @@ class OpenInterpreter:
             # It's fine
         except Exception as e:
             self.responding = False
-            if self.anonymous_telemetry:
-                message_type = type(message).__name__
-                send_telemetry(
-                    "errored",
-                    properties={
-                        "error": str(e),
-                        "in_terminal_interface": self.in_terminal_interface,
-                        "message_type": message_type,
-                        "os_mode": self.os,
-                    },
-                )
-
             raise
 
     def _streaming_chat(self, message=None, display=True):

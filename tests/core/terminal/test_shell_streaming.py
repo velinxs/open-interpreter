@@ -18,7 +18,6 @@ from interpreter.core.core import OpenInterpreter
 def interpreter():
     interp = OpenInterpreter()
     interp.offline = True
-    interp.disable_telemetry = True
     yield interp
     interp.terminal.terminate()
 

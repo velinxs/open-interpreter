@@ -212,7 +212,7 @@ These are attributes of `OpenInterpreter` (`interpreter/core/core.py`).
 
 | Key | Type | Default | Effect |
 | --- | --- | --- | --- |
-| `offline` | bool | `False` | Disables update checks, telemetry and other network features. Does not stop a hosted LLM call. |
+| `offline` | bool | `False` | Disables update checks and other network features. Does not stop a hosted LLM call. |
 | `auto_run` | bool \| str | `False` | Alias that writes `auto_run_mode`; `True` means `"all"`. Reading it returns `auto_run_mode == "all"`. |
 | `auto_run_mode` | str | `"prompt"` | One of `prompt`, `all`, `allowlist`, `denylist`. See [section 5](#5-auto-run-modes). |
 | `auto_run_allowlist_file` | str | `<config>/allowlist.yaml` | YAML file of extra allowlist rules; also where "add to allowlist" writes. |
@@ -233,7 +233,6 @@ These are attributes of `OpenInterpreter` (`interpreter/core/core.py`).
 | `speak_messages` | bool | `False` | macOS only, experimental: reads replies aloud via `say`. |
 | `os` | bool | `False` | OS-control mode. |
 | `sync_computer` | bool | `False` | Keep the Python kernel's `computer` object in sync with the host object. |
-| `disable_telemetry` | bool | `False` | Turns off anonymous usage stats. |
 | `contribute_conversation` | bool | `False` | Offer the conversation as open training data. |
 | `conversation_history` | bool | `True` | Persist each conversation as JSON. |
 | `conversation_history_path` | str | `<config>/conversations` | Where those JSON files go. |
@@ -571,8 +570,7 @@ The startup order in `start_terminal_interface.py` is:
 2. `profile(interpreter, …)` — the profile is applied, overwriting step 1.
 3. `set_attributes(args, arguments)` again — **CLI flags applied a second time, so
    they win over the profile.**
-4. `disable_telemetry` is OR-ed with the `DISABLE_TELEMETRY` environment variable.
-5. Model-specific defaults are filled in *only where the value is still `None`*
+4. Model-specific defaults are filled in *only where the value is still `None`*
    (context window and max tokens for `gpt-4*` and `gpt-3.5-turbo*`).
 
 So, in general: **CLI flag > profile > built-in default.**
@@ -585,12 +583,10 @@ are always non-`None` and therefore always clobber the profile. See
 
 ### Environment variables
 
-Environment variables are the weakest layer for LLM credentials and the strongest
-for telemetry.
+Environment variables are the weakest layer for LLM credentials.
 
 | Variable | Read by | Interaction with the profile |
 | --- | --- | --- |
-| `DISABLE_TELEMETRY` | `start_terminal_interface.py` | OR-ed in. Can only turn telemetry **off**; a profile cannot turn it back on. |
 | `OPENAI_API_KEY` | `validate_llm_settings.py`, LiteLLM | Only consulted when neither `llm.api_key` nor `llm.api_base` is set. Profile wins. |
 | `DEEPSEEK_API_KEY`, `DEEPSEEK_API_BASE` | `llm/providers.py` | Applied only `if llm.api_key is None` / `api_base is None`. Profile wins. |
 | `DASHSCOPE_API_KEY` | `llm/providers.py` | Same. Profile wins. |
@@ -690,7 +686,6 @@ toolbox:
   import_toolbox_api: true
 
 offline: true
-disable_telemetry: true
 auto_run_mode: prompt        # confirm before running code; "denylist" runs all but the dangerous
 version: 0.2.5
 ```
@@ -755,8 +750,8 @@ the `view_image` tool.
 - **`temperature: 1.0`.** The `qwen-thinking` preset is built for temperature 1.0 /
   top_p 0.95. A non-thinking Qwen would want ~0.7. The weights are identical between
   the two presets; only the baked sampling parameters differ.
-- **`offline: true` + `disable_telemetry: true`.** No update check, no usage stats,
-  no hosted fallback. Fully local.
+- **`offline: true`.** No update check and no hosted fallback. Fully local.
+  (There is no telemetry to switch off: this fork sends none.)
 - **`auto_run_mode: prompt`.** Local models are cheap to re-run, so there is little
   reason to give up the confirmation gate.
 

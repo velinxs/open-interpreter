@@ -21,7 +21,6 @@ import psutil
 from interpreter import OpenInterpreter
 i = OpenInterpreter()
 i.offline = True
-i.disable_telemetry = True
 i.terminal.run("python", "print(1)")
 i.terminal.run("shell", "echo 1")
 children = [p.pid for p in psutil.Process().children(recursive=True)]

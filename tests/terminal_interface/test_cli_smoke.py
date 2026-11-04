@@ -17,7 +17,7 @@ def test_cli_stdin_mode_runs_a_turn(tmp_path):
     """
     code = (
         "import sys;"
-        "sys.argv=['interpreter','--stdin','-y','--disable_telemetry','--plain','--profile',sys.argv[1]];"
+        "sys.argv=['interpreter','--stdin','-y','--plain','--profile',sys.argv[1]];"
         "from interpreter.terminal_interface.start_terminal_interface import main;"
         "main()"
     )

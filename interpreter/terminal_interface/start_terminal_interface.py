@@ -214,11 +214,6 @@ Use """ to write multi-line messages.
     ### Set attributes on interpreter, because the arguments passed in via the CLI should override profile
 
     set_attributes(args, arguments)
-    interpreter.disable_telemetry = (
-        interpreter.disable_telemetry
-        or os.getenv("DISABLE_TELEMETRY", "false").lower() == "true"
-        or bool(args.disable_telemetry)
-    )
 
     # Full auto-run and safe_mode scanning are incompatible; allowlist and
     # denylist modes are fine, since both still gate some code on approval.
@@ -382,40 +377,19 @@ def main():
         raise SystemExit(1)
     except KeyboardInterrupt:
         try:
-            from interpreter.core.utils.prompt_choice import NoInteractiveInput, prompt_choice
             from interpreter.terminal_interface.contributing_conversations import contribute_conversations
 
             interpreter.terminal.terminate()
 
-            if not interpreter.offline and not interpreter.disable_telemetry:
-                feedback = None
-                if len(interpreter.messages) > 3:
-                    try:
-                        raw = prompt_choice(
-                            "\n\nWas Open Interpreter helpful? (y/n): ",
-                            ("y", "n"),
-                        )
-                        feedback = raw == "y"
-                        if feedback is not None and not interpreter.contribute_conversation:
-                            if interpreter.llm.model == "i":
-                                contribute = "y"
-                            else:
-                                print(
-                                    "\nThanks for your feedback! Would you like to send us this chat so we can improve?\n"
-                                )
-                                contribute = prompt_choice("(y/n): ", ("y", "n"))
-
-                            if contribute == "y":
-                                interpreter.contribute_conversation = True
-                                interpreter.display_message("\n*Thank you for contributing!*\n")
-                    except NoInteractiveInput:
-                        # Optional end-of-session survey. Nobody is there to
-                        # answer it, so leave feedback unset and carry on.
-                        feedback = None
-
-                if (interpreter.contribute_conversation or interpreter.llm.model == "i") and interpreter.messages != []:
-                    conversation_id = interpreter.conversation_id if hasattr(interpreter, "conversation_id") else None
-                    contribute_conversations([interpreter.messages], feedback, conversation_id)
+            # The end-of-session survey ("Was Open Interpreter helpful?" then
+            # "would you like to send us this chat?") was gated on
+            # disable_telemetry, so it ran by default. It went out with
+            # telemetry: it asked, unprompted, to upload the conversation to a
+            # third party. Contribution is still available, but only to someone
+            # who asked for it by setting contribute_conversation.
+            if interpreter.contribute_conversation and interpreter.messages != []:
+                conversation_id = getattr(interpreter, "conversation_id", None)
+                contribute_conversations([interpreter.messages], None, conversation_id)
 
         except KeyboardInterrupt:
             pass

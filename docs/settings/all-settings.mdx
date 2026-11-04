@@ -628,26 +628,6 @@ system_message: "You are Open Interpreter..."
 
 </CodeGroup>
 
-### Disable Telemetry
-
-Opt out of [telemetry](telemetry/telemetry).
-
-<CodeGroup>
-
-```bash Terminal
-interpreter --disable_telemetry
-```
-
-```python Python
-interpreter.anonymized_telemetry = False
-```
-
-```yaml Profile
-disable_telemetry: true
-```
-
-</CodeGroup>
-
 ### Offline
 
 This boolean flag determines whether to enable or disable some offline features like [open procedures](https://open-procedures.replit.app/). Use this in conjunction with the `model` parameter to set your language model.

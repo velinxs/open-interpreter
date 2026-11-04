@@ -31,7 +31,6 @@ def offline_interpreter():
 
     interp = OpenInterpreter()
     interp.offline = True
-    interp.disable_telemetry = True
     interp.auto_run = True
     # chat() persists the message list on every turn, and the default path is
     # the developer's real ~/.config/open-interpreter/conversations. Tests must

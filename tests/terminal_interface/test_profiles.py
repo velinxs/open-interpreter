@@ -334,7 +334,7 @@ def test_a_valid_profile_with_llm_and_toolbox_blocks_still_applies_fully(interpr
                 "api_listing": "full",
             },
             "offline": True,
-            "disable_telemetry": True,
+            "verbose": True,
             "auto_run_mode": "allowlist",
         },
         "/tmp/x.yaml",
@@ -345,7 +345,7 @@ def test_a_valid_profile_with_llm_and_toolbox_blocks_still_applies_fully(interpr
     assert interpreter.toolbox.import_toolbox_api is True
     assert interpreter.toolbox.api_listing == "full"
     assert interpreter.offline is True
-    assert interpreter.disable_telemetry is True
+    assert interpreter.verbose is True
     assert interpreter.auto_run_mode == "allowlist"
     assert "doesn't exist" not in capsys.readouterr().out
 

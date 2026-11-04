@@ -20,5 +20,4 @@ interpreter.llm.context_window = 32000
 interpreter.llm.max_tokens = 4096
 interpreter.llm._is_loaded = True
 interpreter.offline = True
-interpreter.disable_telemetry = True
 interpreter.auto_run = True
