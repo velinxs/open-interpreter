@@ -51,6 +51,7 @@ from .reasoning import apply_reasoning_params  # noqa: E402
 from .session_env import apply_to
 from .tool_calling import run_tool_calling_llm
 from .utils.cache_aware_trim import cache_aware_trim
+from .utils.compaction import note_builder_for
 from .utils.convert_to_openai_messages import convert_to_openai_messages
 from .utils.sanitize_secrets import sanitize_messages, should_sanitize_for_model
 
@@ -140,6 +141,18 @@ class Llm:
         # See: https://github.com/character-ai/prompt-poet#cache-aware-truncation-explained
         self.retention_ratio = None
 
+        # Compaction: when the prompt outgrows the window, replace the turns
+        # cache-aware truncation would drop with a summary of them, written by
+        # the model in one auxiliary completion per cut. Implies the cache-aware
+        # path (it reuses its cut), so setting this without a retention_ratio
+        # uses that function's 0.8 default. The summary shapes the request only;
+        # interpreter.messages keeps the whole session either way.
+        self.compaction = False
+        # Which model writes those summaries. None uses the session's own,
+        # which is free and private on a local model; a profile can name a
+        # stronger one, since the rest of the session is read through it.
+        self.compaction_model = None
+
         # Reasoning settings: Use include_reasoning=True to request reasoning tokens
         # (delta.reasoning_content) from OpenRouter/LiteLLM. Use reasoning_effort
         # ("low", "medium", "high") to control the intensity of thinking for OpenAI o1/o3 models.
@@ -155,7 +168,7 @@ class Llm:
         # Applied last so it wins, and a no-op outside a session.
         apply_to(self)
 
-    def run(self, messages, *, auxiliary_title_request=False):
+    def run(self, messages, *, auxiliary_title_request=False, auxiliary_summary_request=False):
         """
         We're responsible for formatting the call into the llm.completions object,
         starting with LMC messages in interpreter.messages, going to OpenAI compatible messages into the llm,
@@ -165,9 +178,18 @@ class Llm:
 
         auxiliary_title_request: one-off naming completion — text path only, tight max_tokens,
         no reasoning request, LiteLLM timeout, and no code-execution system suffix on the prompt.
+
+        auxiliary_summary_request: the completion that writes a compaction summary — text path
+        only, no code-execution suffix, and compaction itself skipped, which is what keeps the
+        trim step below from recursing into the request it is preparing.
         """
         litellm = _litellm()
         from litellm.utils import trim_messages
+
+        # Neither auxiliary request is the session's turn: both answer a
+        # question *about* the conversation, so neither gets the tools and
+        # neither triggers compaction.
+        auxiliary = auxiliary_title_request or auxiliary_summary_request
 
         if not self._is_loaded:
             self.load()
@@ -184,6 +206,10 @@ class Llm:
             assert msg["role"] != "system", "No message after the first can have the role 'system'"
 
         model = self.model
+        if auxiliary_summary_request and self.compaction_model:
+            # Overridden here, before every downstream use, so the summary
+            # request is configured for the model that will serve it.
+            model = self.compaction_model
         if model in [
             "claude-3.5",
             "claude-3-5",
@@ -302,7 +328,11 @@ class Llm:
 
         # Trim messages
         try:
-            if self.retention_ratio and self.context_window:
+            # Compaction rides on the cache-aware cut, so asking for it is
+            # enough to select that path; cache_aware_trim supplies the default
+            # retention ratio when none was set.
+            compacting = bool(self.compaction) and bool(self.context_window) and not auxiliary
+            if (self.retention_ratio or compacting) and self.context_window:
                 # Cache-aware truncation: when the prompt outgrows the window,
                 # drop a variable number of whole turns down to `retention_ratio`
                 # of the budget so the prefix stays stable for the next several
@@ -316,6 +346,7 @@ class Llm:
                     token_limit=token_limit,
                     retention_ratio=self.retention_ratio,
                     model=model,
+                    note_builder=note_builder_for(self) if compacting else None,
                 )
             else:
                 # litellm's trimmer keeps the system message inside the list it is
@@ -444,8 +475,32 @@ Continuing...
             # ``run_text_llm`` treats ```...``` as executable code blocks and can yield zero
             # chunks when the model returns a one-line fenced title (no newline after the
             # fence). Plain streaming maps ``delta.content`` directly to messages for
-            # ``%rename`` / auto-title only.
-            params["conversation_title_plain_stream"] = True
+            # ``/rename`` / auto-title only.
+            params["plain_stream"] = True
+
+        if auxiliary_summary_request:
+            # A summary needs room, and the session's reply budget is often far
+            # smaller than one needs — a `max_tokens` of 500 buys a summary
+            # that stops mid-sentence, which is worse than the count it
+            # replaced. So ask for 2048 (or the session's own limit, if that is
+            # larger), bounded by a fifth of the window: the summary has to
+            # leave space for the conversation it is standing in for.
+            room = max(int(params.get("max_tokens") or 0), 2048)
+            if self.context_window:
+                room = min(room, max(512, int(self.context_window * 0.2)))
+            params["max_tokens"] = room
+            # The scratchpad of a thinking model is not the summary, and
+            # reasoning tokens would eat the budget before one is written.
+            params["include_reasoning"] = False
+            params.pop("reasoning_effort", None)
+            if "stream_options" in params:
+                params["stream_options"].pop("include_reasoning", None)
+            # It is summarizing code, not writing any, so the execution suffix
+            # is dead weight — and plain streaming matters more here than for a
+            # title: a summary quoting a command in a fenced block would
+            # otherwise be parsed as code to run and never reach the caller.
+            params["skip_execution_instructions"] = True
+            params["plain_stream"] = True
 
         # Set some params directly on LiteLLM
         if self.max_budget:
@@ -468,7 +523,7 @@ Continuing...
                 print("\n")
             print("\n\n\n")
 
-        if self.supports_functions and not auxiliary_title_request:
+        if self.supports_functions and not auxiliary:
             # yield from run_function_calling_llm(self, params)
             try:
                 yield from run_tool_calling_llm(self, params)

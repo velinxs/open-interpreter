@@ -34,6 +34,7 @@ Major changes vs the upstream branch (`classic/main`):
   - "New Conversation" menu option in `--conversations` navigator (in case you change your mind)
   - Atomic file saving (corruption-resistant)
   - **Cache-aware truncation** (`retention_ratio`) for better KV/prefix-cache reuse: when the prompt outgrows the context window, a variable number of oldest whole turns is dropped at once down to a retention target (e.g. 0.8 keeps 80% of the window), so the prefix stays stable instead of shifting the boundary every turn — drops average costs over 50% per token.
+  - **Compaction** (`--compaction`): when the prompt outgrows the window, the oldest turns are replaced by a summary of them rather than dropped outright — the stated goal, the files touched and their paths, what the running session still holds, what was already tried and failed. One extra completion each time the cut moves, not one per request, and `interpreter.messages` is never rewritten, so the saved conversation and `/undo` still see the whole session.
   - **Auto-title conversation files**: More meaningful LLM-generated conversation filename after a few messages; `/rename` command to manually trigger
 - **Secret redaction**: Try to avoid sending passwords and secrets environment variables to the LLM's server
 - **System message enhancements**: rough geolocation, encourage REPL-like coding, etc.

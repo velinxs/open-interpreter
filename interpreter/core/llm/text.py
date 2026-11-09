@@ -13,7 +13,11 @@ from .utils.stream_usage import record_stream_chunk_usage
 
 def run_text_llm(llm, params):
     skip_execution_instructions = params.pop("skip_execution_instructions", False)
-    plain_title_stream = params.pop("conversation_title_plain_stream", False)
+    # Map delta.content straight to messages, with no fence parsing. Used by
+    # every auxiliary request (titles, compaction summaries): their replies are
+    # prose *about* code, so a fenced block in one is a quotation to return, not
+    # a block to run.
+    plain_stream = params.pop("plain_stream", False)
 
     ## Setup
 
@@ -26,7 +30,7 @@ def run_text_llm(llm, params):
             print('params["messages"][0]', params["messages"][0])
             raise
 
-    if plain_title_stream:
+    if plain_stream:
         for chunk in llm.completions(**params):
             if llm.interpreter.verbose:
                 print("Chunk in coding_llm", chunk)

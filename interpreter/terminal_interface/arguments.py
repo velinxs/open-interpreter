@@ -134,6 +134,18 @@ def build_arguments(interpreter):
             "attribute": {"object": interpreter.llm, "attr_name": "retention_ratio"},
         },
         {
+            "name": "compaction",
+            "help_text": "when the prompt outgrows the context window, replace the oldest turns with a summary of them instead of dropping them outright: the goal, the files touched, what is still live in the session, what already failed. Costs one extra completion each time the cut moves, not one per request. Implies cache-aware truncation",
+            "type": bool,
+            "attribute": {"object": interpreter.llm, "attr_name": "compaction"},
+        },
+        {
+            "name": "compaction_model",
+            "help_text": "the model that writes compaction summaries (default: the session's own model)",
+            "type": str,
+            "attribute": {"object": interpreter.llm, "attr_name": "compaction_model"},
+        },
+        {
             "name": "max_budget",
             "nickname": "b",
             "help_text": "optionally set the max budget (in USD) for your llm calls",

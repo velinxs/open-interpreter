@@ -157,7 +157,7 @@ def _omission_note(messages, cut):
     return f"[… {count} {noun} omitted to fit context window …]"
 
 
-def cache_aware_trim(messages, system_message, token_limit, retention_ratio=0.8, model=None):
+def cache_aware_trim(messages, system_message, token_limit, retention_ratio=0.8, model=None, note_builder=None):
     """Cache-aware truncation (Character.AI / prompt-poet algorithm).
 
     Instead of dropping the oldest single turn each call — which moves the
@@ -189,6 +189,12 @@ def cache_aware_trim(messages, system_message, token_limit, retention_ratio=0.8,
     `system` message) and the real system prompt is left byte-identical so it
     stays cacheable.
 
+    `note_builder` replaces what goes in that placeholder's slot, taking
+    `(messages, cut)` and returning the text. `compaction.py` passes one that
+    summarizes the dropped messages instead of counting them; the cut itself
+    is not negotiable, because it is what keeps a tool call attached to its
+    result.
+
     `messages` must NOT include the system message (it is passed separately
     as `system_message`).  Returns the full message list with the system
     message prepended, so callers get the same shape litellm's trim_messages
@@ -216,5 +222,10 @@ def cache_aware_trim(messages, system_message, token_limit, retention_ratio=0.8,
 
     trimmed = [system_dict] + messages[cut:]
     if cut > 0:
-        trimmed.insert(1, {"role": "user", "content": _omission_note(messages, cut)})
+        # `note_builder` lets a caller put something better than a count in the
+        # placeholder's slot — compaction.py summarizes the dropped messages
+        # there — without moving the cut, which is the part that must not be
+        # re-implemented: it is what keeps a tool call attached to its result.
+        build_note = note_builder or _omission_note
+        trimmed.insert(1, {"role": "user", "content": build_note(messages, cut)})
     return trimmed
