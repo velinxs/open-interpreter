@@ -243,9 +243,9 @@ Bạn có thể khởi động chế độ sửa lỗi bằng cách sử dụng 
 ```shell
 $ interpreter
 ...
-> %verbose true <- Khởi động chế độ gỡ lỗi
+> /verbose true <- Khởi động chế độ gỡ lỗi
 
-> %verbose false <- Tắt chế độ gỡ lỗi
+> /verbose false <- Tắt chế độ gỡ lỗi
 ```
 
 ### Lệnh chế độ tương tác
@@ -254,13 +254,13 @@ Trong chế độ tương tác, bạn có thể sử dụng những dòng lệnh
 
 **Các lệnh có sẵn:**
 
-- `%verbose [true/false]`: Bật chế độ gỡ lỗi. Có hay không có `true` đều khởi động chế độ gỡ lỗi. Với `false` thì nó tắt chế độ gỡ lỗi.
-- `%reset`: Khởi động lại toàn bộ phiên trò chuyện hiện tại.
-- `%undo`: Xóa tin nhắn của người dùng trước đó và phản hồi của AI khỏi lịch sử tin nhắn.
-- `%save_message [path]`: Lưu tin nhắn vào một đường dẫn JSON được xác định từ trước. Nếu không có đường dẫn nào được cung cấp, nó sẽ mặc định là `messages.json`.
-- `%load_message [path]`: Tải tin nhắn từ một đường dẫn JSON được chỉ định. Nếu không có đường dẫn nào được cung cấp, nó sẽ mặc định là `messages.json`.
-- `%tokens [prompt]`: (_Experimental_) Tính toán các token sẽ được gửi cùng với lời nhắc tiếp theo dưới dạng ngữ cảnh và hao tổn. Tùy chọn tính toán token và hao tổn ước tính của một `prompt` nếu được cung cấp. Dựa vào [hàm `cost_per_token()` của mô hình LiteLLM](https://docs.litellm.ai/docs/completion/token_usage#2-cost_per_token) để tính toán hao tổn.
-- `%help`: Hiện lên trợ giúp cho cuộc trò chuyện.
+- `/verbose [true/false]`: Bật chế độ gỡ lỗi. Có hay không có `true` đều khởi động chế độ gỡ lỗi. Với `false` thì nó tắt chế độ gỡ lỗi.
+- `/reset`: Khởi động lại toàn bộ phiên trò chuyện hiện tại.
+- `/undo`: Xóa tin nhắn của người dùng trước đó và phản hồi của AI khỏi lịch sử tin nhắn.
+- `/save_message [path]`: Lưu tin nhắn vào một đường dẫn JSON được xác định từ trước. Nếu không có đường dẫn nào được cung cấp, nó sẽ mặc định là `messages.json`.
+- `/load_message [path]`: Tải tin nhắn từ một đường dẫn JSON được chỉ định. Nếu không có đường dẫn nào được cung cấp, nó sẽ mặc định là `messages.json`.
+- `/tokens [prompt]`: (_Experimental_) Tính toán các token sẽ được gửi cùng với lời nhắc tiếp theo dưới dạng ngữ cảnh và hao tổn. Tùy chọn tính toán token và hao tổn ước tính của một `prompt` nếu được cung cấp. Dựa vào [hàm `cost_per_token()` của mô hình LiteLLM](https://docs.litellm.ai/docs/completion/token_usage#2-cost_per_token) để tính toán hao tổn.
+- `/help`: Hiện lên trợ giúp cho cuộc trò chuyện.
 
 ### Cấu hình cài
 

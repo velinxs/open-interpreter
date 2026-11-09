@@ -23,7 +23,8 @@ Major changes vs the upstream branch (`classic/main`):
   - **DashScope (Qwen)**: `--model dashscope-us/qwen3.5-plus` or `dashscope-intl/...` with `DASHSCOPE_API_KEY`; vision enabled for Qwen 3.5 models
   - **Mistral compatibility**: tool ID length, image role mapping
   - **API error handling**: Error presented in a panel with rendering of markdown/HTML, retry prompts, auto-retry on temporary provider errors, clean exits
-  - **Usage tracking**: `%usage` command with token stats
+  - **Usage tracking**: `/usage` command with token stats
+- **Slash commands**: the interactive commands are `/help`, `/undo`, `/reset` and the rest, with `!ls -la` for a shell escape — the prefixes every chat client and shell already use. The original `%command` / `%%shell` spellings still work, so nothing breaks; a path typed or dragged in (`/home/you/shot.png`) is still treated as a path, not a command.
 - **`view_image` tool**: Allow vision-capable LLMs to request to view image files; includes image resize/shrink prompts for large files
 - **Incremental markdown rendering**: raw streaming / rendering of markdown blocks one at a time to avoid screen flickering; large code outputs stream and render permanently
 - **Better terminal size detection:** You can resize window without breaking all subsequent text formatting
@@ -33,7 +34,7 @@ Major changes vs the upstream branch (`classic/main`):
   - "New Conversation" menu option in `--conversations` navigator (in case you change your mind)
   - Atomic file saving (corruption-resistant)
   - **Cache-aware truncation** (`retention_ratio`) for better KV/prefix-cache reuse: when the prompt outgrows the context window, a variable number of oldest whole turns is dropped at once down to a retention target (e.g. 0.8 keeps 80% of the window), so the prefix stays stable instead of shifting the boundary every turn — drops average costs over 50% per token.
-  - **Auto-title conversation files**: More meaningful LLM-generated conversation filename after a few messages; `%rename` command to manually trigger
+  - **Auto-title conversation files**: More meaningful LLM-generated conversation filename after a few messages; `/rename` command to manually trigger
 - **Secret redaction**: Try to avoid sending passwords and secrets environment variables to the LLM's server
 - **System message enhancements**: rough geolocation, encourage REPL-like coding, etc.
 - **Windows support**: Downloads folder detection via `SHGetKnownFolderPath`, UTF-8 code page for shell, `bat` syntax highlighting
@@ -325,9 +326,9 @@ You can activate verbose mode by using its flag (`interpreter --verbose`), or mi
 ```shell
 $ interpreter
 ...
-> %verbose true <- Turns on verbose mode
+> /verbose true <- Turns on verbose mode
 
-> %verbose false <- Turns off verbose mode
+> /verbose false <- Turns off verbose mode
 ```
 
 ### Interactive Mode Commands
@@ -336,12 +337,12 @@ In the interactive mode, you can use the below commands to enhance your experien
 
 **Available Commands:**
 
-- `%verbose [true/false]`: Toggle verbose mode. Without arguments or with `true` it
+- `/verbose [true/false]`: Toggle verbose mode. Without arguments or with `true` it
   enters verbose mode. With `false` it exits verbose mode.
-- `%reset`: Resets the current session's conversation.
-- `%undo`: Removes the previous user message and the AI's response from the message history.
-- `%tokens [prompt]`: (_Experimental_) Calculate the tokens that will be sent with the next prompt as context and estimate their cost. Optionally calculate the tokens and estimated cost of a `prompt` if one is provided. Relies on [LiteLLM's `cost_per_token()` method](https://docs.litellm.ai/docs/completion/token_usage#2-cost_per_token) for estimated costs.
-- `%help`: Show the help message.
+- `/reset`: Resets the current session's conversation.
+- `/undo`: Removes the previous user message and the AI's response from the message history.
+- `/tokens [prompt]`: (_Experimental_) Calculate the tokens that will be sent with the next prompt as context and estimate their cost. Optionally calculate the tokens and estimated cost of a `prompt` if one is provided. Relies on [LiteLLM's `cost_per_token()` method](https://docs.litellm.ai/docs/completion/token_usage#2-cost_per_token) for estimated costs.
+- `/help`: Show the help message.
 
 ### Configuration / Profiles
 

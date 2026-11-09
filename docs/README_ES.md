@@ -268,9 +268,9 @@ Puede activar el modo detallado utilizando el parámetro (`interpreter --verbose
 ```shell
 $ interpreter
 ...
-> %verbose true <- Activa el modo detallado
+> /verbose true <- Activa el modo detallado
 
-> %verbose false <- Desactiva el modo verbose
+> /verbose false <- Desactiva el modo verbose
 ```
 
 ### Comandos de Modo Interactivo
@@ -279,12 +279,12 @@ En el modo interactivo, puede utilizar los siguientes comandos para mejorar su e
 
 **Comandos Disponibles:**
 
-- `%verbose [true/false]`: Activa o desactiva el modo detallado. Sin parámetros o con `true` entra en modo detallado.
+- `/verbose [true/false]`: Activa o desactiva el modo detallado. Sin parámetros o con `true` entra en modo detallado.
   Con `false` sale del modo verbose.
-- `%reset`: Reinicia la sesión actual de conversación.
-- `%undo`: Elimina el mensaje de usuario previo y la respuesta del AI del historial de mensajes.
-- `%tokens [prompt]`: (_Experimental_) Calcula los tokens que se enviarán con el próximo prompt como contexto y estima su costo. Opcionalmente, calcule los tokens y el costo estimado de un `prompt` si se proporciona. Depende de [LiteLLM's `cost_per_token()` method](https://docs.litellm.ai/docs/completion/token_usage#2-cost_per_token) para costos estimados.
-- `%help`: Muestra el mensaje de ayuda.
+- `/reset`: Reinicia la sesión actual de conversación.
+- `/undo`: Elimina el mensaje de usuario previo y la respuesta del AI del historial de mensajes.
+- `/tokens [prompt]`: (_Experimental_) Calcula los tokens que se enviarán con el próximo prompt como contexto y estima su costo. Opcionalmente, calcule los tokens y el costo estimado de un `prompt` si se proporciona. Depende de [LiteLLM's `cost_per_token()` method](https://docs.litellm.ai/docs/completion/token_usage#2-cost_per_token) para costos estimados.
+- `/help`: Muestra el mensaje de ayuda.
 
 ### Configuración / Perfiles
 

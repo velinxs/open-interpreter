@@ -247,9 +247,9 @@ interpreter --local --max_tokens 1000 --context_window 3000
 ```shell
 $ interpreter
 ...
-> %verbose true # <- デバッグモードを有効にする
+> /verbose true # <- デバッグモードを有効にする
 
-> %verbose false # <- デバッグモードを無効にする
+> /verbose false # <- デバッグモードを無効にする
 ```
 
 ### 対話モードのコマンド
@@ -258,13 +258,13 @@ $ interpreter
 
 **利用可能なコマンド:**
 
-- `%verbose [true/false]`: デバッグモードを切り替えます。引数なしまたは `true` でデバッグモードに入ります。`false` でデバッグモードを終了します。
-- `%reset`: 現在のセッションの会話をリセットします。
-- `%undo`: メッセージ履歴から前のユーザーメッセージと AI の応答を削除します。
-- `%save_message [path]`: メッセージを指定した JSON パスに保存します。パスが指定されていない場合、デフォルトは `messages.json` になります。
-- `%load_message [path]`: 指定した JSON パスからメッセージを読み込みます。パスが指定されていない場合、デフォルトは `messages.json` になります。
-- `%tokens [prompt]`: (_実験的_) 次のプロンプトのコンテキストとして送信されるトークンを計算し、そのコストを見積もります。オプションで、`prompt` が提供された場合のトークンと見積もりコストを計算します。見積もりコストは [LiteLLM の `cost_per_token()` メソッド](https://docs.litellm.ai/docs/completion/token_usage#2-cost_per_token)に依存します。
-- `%help`: ヘルプメッセージを表示します。
+- `/verbose [true/false]`: デバッグモードを切り替えます。引数なしまたは `true` でデバッグモードに入ります。`false` でデバッグモードを終了します。
+- `/reset`: 現在のセッションの会話をリセットします。
+- `/undo`: メッセージ履歴から前のユーザーメッセージと AI の応答を削除します。
+- `/save_message [path]`: メッセージを指定した JSON パスに保存します。パスが指定されていない場合、デフォルトは `messages.json` になります。
+- `/load_message [path]`: 指定した JSON パスからメッセージを読み込みます。パスが指定されていない場合、デフォルトは `messages.json` になります。
+- `/tokens [prompt]`: (_実験的_) 次のプロンプトのコンテキストとして送信されるトークンを計算し、そのコストを見積もります。オプションで、`prompt` が提供された場合のトークンと見積もりコストを計算します。見積もりコストは [LiteLLM の `cost_per_token()` メソッド](https://docs.litellm.ai/docs/completion/token_usage#2-cost_per_token)に依存します。
+- `/help`: ヘルプメッセージを表示します。
 
 ### 設定
 

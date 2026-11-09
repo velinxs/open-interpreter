@@ -183,9 +183,9 @@ interpreter --local
 ```shell
 $ interpreter
 ...
-> %verbose true <- 开启调试模式
+> /verbose true <- 开启调试模式
 
-> %verbose false <- 关闭调试模式
+> /verbose false <- 关闭调试模式
 ```
 
 ## 安全提示
