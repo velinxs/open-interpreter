@@ -98,23 +98,23 @@ def handle_undo(self, arguments):
 
 def handle_help(self, arguments):
     commands_description = {
-        "%% [commands]": "Run commands in system shell",
-        "%verbose [true/false]": "Toggle verbose mode. Without arguments or with 'true', it enters verbose mode. With 'false', it exits verbose mode.",
-        "%auto_run [all/prompt/allowlist/denylist]": "Change how code is approved: 'all' runs everything without asking, 'prompt' asks every time, 'allowlist'/'denylist' decide from the configured lists. Without arguments, or with 'true'/'false', means 'all'/'prompt'.",
-        "%reset": "Resets the current session.",
-        "%undo": "Remove previous messages and its response from the message history.",
-        "%save_message [path]": "Saves messages to a specified JSON path. If no path is provided, it defaults to 'messages.json'.",
-        "%load_message [path]": "Loads messages from a specified JSON path. If no path is provided, it defaults to 'messages.json'.",
-        "%tokens [prompt]": "EXPERIMENTAL: Calculate the tokens used by the next request based on the current conversation's messages and estimate the cost of that request; optionally provide a prompt to also calculate the tokens used by that prompt and the total amount of tokens that will be sent with the next request",
-        "%usage": "Show token usage for the last model response (same as one API call in plain chat; if tools ran, shows only the final model call of that reply)",
-        "%help": "Show this help message.",
-        "%exit": "End the session. '%quit', '/exit', '/quit', 'exit' and 'quit' all work too, as do Ctrl-C and Ctrl-D at the prompt. To stop a running command without leaving, press Escape.",
-        "%info": "Show system and interpreter information",
-        "%jupyter": "Export the conversation to a Jupyter notebook file",
-        "%markdown [path]": "Export the conversation to a specified Markdown path. If no path is provided, it will be saved to the Downloads folder with a generated conversation name.",
-        "%markdown_final [path]": "Export the conversation to Markdown without the model's reasoning blocks, leaving only the final answers and code. Path behavior is the same as %markdown.",
-        "%rename [title]": "Rename the saved conversation JSON on disk. With no title, the model generates one from the full chat (like the automatic title). With text, that string becomes the filename prefix directly.",
-        "%width": "Show current terminal width/height and re-detect if needed.",
+        "! [commands]": "Run commands in system shell",
+        "/verbose [true/false]": "Toggle verbose mode. Without arguments or with 'true', it enters verbose mode. With 'false', it exits verbose mode.",
+        "/auto_run [all/prompt/allowlist/denylist]": "Change how code is approved: 'all' runs everything without asking, 'prompt' asks every time, 'allowlist'/'denylist' decide from the configured lists. Without arguments, or with 'true'/'false', means 'all'/'prompt'.",
+        "/reset": "Resets the current session.",
+        "/undo": "Remove previous messages and its response from the message history.",
+        "/save_message [path]": "Saves messages to a specified JSON path. If no path is provided, it defaults to 'messages.json'.",
+        "/load_message [path]": "Loads messages from a specified JSON path. If no path is provided, it defaults to 'messages.json'.",
+        "/tokens [prompt]": "EXPERIMENTAL: Calculate the tokens used by the next request based on the current conversation's messages and estimate the cost of that request; optionally provide a prompt to also calculate the tokens used by that prompt and the total amount of tokens that will be sent with the next request",
+        "/usage": "Show token usage for the last model response (same as one API call in plain chat; if tools ran, shows only the final model call of that reply)",
+        "/help": "Show this help message.",
+        "/exit": "End the session. '/quit', 'exit' and 'quit' all work too, as do Ctrl-C and Ctrl-D at the prompt. To stop a running command without leaving, press Escape.",
+        "/info": "Show system and interpreter information",
+        "/jupyter": "Export the conversation to a Jupyter notebook file",
+        "/markdown [path]": "Export the conversation to a specified Markdown path. If no path is provided, it will be saved to the Downloads folder with a generated conversation name.",
+        "/markdown_final [path]": "Export the conversation to Markdown without the model's reasoning blocks, leaving only the final answers and code. Path behavior is the same as /markdown.",
+        "/rename [title]": "Rename the saved conversation JSON on disk. With no title, the model generates one from the full chat (like the automatic title). With text, that string becomes the filename prefix directly.",
+        "/width": "Show current terminal width/height and re-detect if needed.",
     }
 
     base_message = ["> **Available Commands:**\n\n"]
@@ -410,7 +410,7 @@ def markdown(self, export_path: str):
 
 
 def markdown_final(self, export_path: str):
-    # Same as %markdown, but skips the model's reasoning/thinking blocks so the
+    # Same as /markdown, but skips the model's reasoning/thinking blocks so the
     # exported conversation contains only the final answers and code.
     if len(self.messages) == 0:
         print("No messages to export.")
@@ -422,45 +422,84 @@ def markdown_final(self, export_path: str):
     export_to_markdown(self.messages, export_path, include_reasoning=False)
 
 
+COMMANDS = {
+    "help": handle_help,
+    "verbose": handle_verbose,
+    "debug": handle_debug,
+    "auto_run": handle_auto_run,
+    "reset": handle_reset,
+    "save_message": handle_save_message,
+    "load_message": handle_load_message,
+    "undo": handle_undo,
+    "tokens": handle_count_tokens,
+    "usage": handle_last_usage,
+    "info": handle_info,
+    "jupyter": jupyter,
+    "markdown": markdown,
+    "markdown_final": markdown_final,
+    "rename": handle_rename_conversation,
+    "width": handle_width,
+}
+
+# `/command` and `!shell` are the spellings the help text and docs teach, because
+# that is what every other chat client and every shell already use. `%` and `%%`
+# were the original spellings and still work undocumented, so released docs,
+# saved scripts and muscle memory all keep working. `%%` is tested before `%`:
+# it starts with `%` too, so the general prefix would swallow it.
+_SHELL_PREFIXES = ("!", "%%")
+_COMMAND_PREFIXES = ("/", "%")
+
+
+def _looks_like_a_path(first_word):
+    """Whether a `/`-prefixed word is a filesystem path rather than a command name.
+
+    Absolute paths begin with the command prefix, so a file dragged into the
+    terminal — the way images get attached — arrives looking exactly like a
+    command. A nested separator settles most cases (`/home/you/shot.png`); a
+    single-segment path like `/tmp` has none, so the filesystem is asked.
+
+    Deciding this on the word rather than on membership in COMMANDS keeps a
+    mistyped command a command: `/hepl` is answered with the help text instead
+    of being sent to the model as a message.
+    """
+    if "/" in first_word[1:] or "\\" in first_word:
+        return True
+    return os.path.exists(first_word)
+
+
+def is_magic_command(message):
+    """Whether a typed line should be handled here instead of sent to the model."""
+    if message.startswith("!") or message.startswith("%"):
+        return True
+    if not message.startswith("/"):
+        return False
+    first_word = message.split()[0]
+    return first_word[1:] in COMMANDS or not _looks_like_a_path(first_word)
+
+
 def handle_magic_command(self, user_input):
     # Handle shell
-    if user_input.startswith("%%"):
-        code = user_input[2:].strip()
-        import platform
+    for prefix in _SHELL_PREFIXES:
+        if user_input.startswith(prefix):
+            code = user_input[len(prefix) :].strip()
+            import platform
 
-        lang = "cmd" if platform.system() == "Windows" else "bash"
-        self.toolbox.run(lang, code, stream=False, display=True)
-        print("")
-        return
+            lang = "cmd" if platform.system() == "Windows" else "bash"
+            self.toolbox.run(lang, code, stream=False, display=True)
+            print("")
+            return
 
     # split the command into the command and the arguments, by the first whitespace
-    switch = {
-        "help": handle_help,
-        "verbose": handle_verbose,
-        "debug": handle_debug,
-        "auto_run": handle_auto_run,
-        "reset": handle_reset,
-        "save_message": handle_save_message,
-        "load_message": handle_load_message,
-        "undo": handle_undo,
-        "tokens": handle_count_tokens,
-        "usage": handle_last_usage,
-        "info": handle_info,
-        "jupyter": jupyter,
-        "markdown": markdown,
-        "markdown_final": markdown_final,
-        "rename": handle_rename_conversation,
-        "width": handle_width,
-    }
-
-    user_input = user_input[1:].strip()  # Capture the part after the `%`
+    if user_input.startswith(_COMMAND_PREFIXES):
+        user_input = user_input[1:]
+    user_input = user_input.strip()  # Capture the part after the `/`
     command = user_input.split(" ")[0]
     arguments = user_input[len(command) :].strip()
 
     if command == "debug":
-        print("\n`%debug` / `--debug_mode` has been renamed to `%verbose` / `--verbose`.\n")
+        print("\n`/debug` / `--debug_mode` has been renamed to `/verbose` / `--verbose`.\n")
         time.sleep(1.5)
         command = "verbose"
 
-    action = switch.get(command, default_handle)  # Get the function from the dictionary, or default_handle if not found
+    action = COMMANDS.get(command, default_handle)  # The handler, or default_handle if there is no such command
     action(self, arguments)  # Execute the function

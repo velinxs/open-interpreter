@@ -48,23 +48,36 @@ def test_an_empty_line_sends_nothing(_no_magic):
 
 
 def test_magic_commands_are_handled_locally_and_not_sent(_no_magic):
-    """A line starting with % is executed here, and the model never sees it.
+    """A command line is executed here, and the model never sees it.
 
-    %undo and friends manipulate the conversation. Forwarding them would both
+    /undo and friends manipulate the conversation. Forwarding them would both
     waste a call and put the literal text into the history they are supposed
     to be editing.
     """
-    assert _prepare_message(FakeInterpreter(), "%undo", interactive=True) is None
-    assert _no_magic == ["%undo"]
+    assert _prepare_message(FakeInterpreter(), "/undo", interactive=True) is None
+    assert _no_magic == ["/undo"]
 
 
 def test_magic_commands_are_ordinary_text_when_not_interactive(_no_magic):
-    """In non-interactive mode a leading % is just text.
+    """In non-interactive mode a leading / or % is just text.
 
-    A piped-in document or a scripted message can legitimately start with %,
-    and silently running it as a command would rewrite the caller's session.
+    A piped-in document or a scripted message can legitimately start with
+    either, and silently running it as a command would rewrite the caller's
+    session.
     """
+    assert _prepare_message(FakeInterpreter(), "/undo", interactive=False) == "/undo"
     assert _prepare_message(FakeInterpreter(), "%undo", interactive=False) == "%undo"
+    assert _no_magic == []
+
+
+def test_a_dragged_in_path_is_not_mistaken_for_a_command(_no_magic):
+    """An absolute path typed at the prompt reaches the image-attachment flow.
+
+    Commands and absolute paths now share the `/` prefix, and dragging a file
+    into the terminal is the supported way to attach an image. Treating the
+    path as a command would answer "Unknown command" and lose the attachment.
+    """
+    assert _prepare_message(FakeInterpreter(), "/home/you/shot.png", interactive=True) == "/home/you/shot.png"
     assert _no_magic == []
 
 
@@ -303,12 +316,24 @@ def test_typing_an_exit_word_ends_the_session(typed, _no_magic):
     assert any("Exiting" in message for message in interpreter.displayed)
 
 
-@pytest.mark.parametrize("typed", ["exit the loop early", "how do I quit vim?", "/exits"])
+@pytest.mark.parametrize("typed", ["exit the loop early", "how do I quit vim?"])
 def test_a_message_that_merely_mentions_exiting_is_still_sent(typed, _no_magic):
     """Only the bare word exits; a sentence containing it is a normal message."""
     interpreter = FakeInterpreter()
 
     assert _prepare_message(interpreter, typed, interactive=True) == typed
+
+
+def test_a_near_miss_of_an_exit_word_does_not_exit(_no_magic):
+    """`/exits` is a mistyped command, so it is answered here, not obeyed.
+
+    Two things must not happen: it must not end the session (it is not an exit
+    word), and it must not be sent to the model (a line beginning with `/`
+    that is not a path is a command, and a typo deserves the help text rather
+    than a model turn spent answering a word the user never meant to write).
+    """
+    assert _prepare_message(FakeInterpreter(), "/exits", interactive=True) is None
+    assert _no_magic == ["/exits"]
 
 
 def test_exit_words_are_ignored_when_not_interactive(_no_magic):

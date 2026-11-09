@@ -65,7 +65,7 @@ def test_the_hints_are_ones_that_actually_work(capsys):
 
     shown = capsys.readouterr().out
     assert "/exit" in shown
-    assert "%help" in shown
+    assert "/help" in shown
     assert "CTRL-C" not in shown.upper()
 
 

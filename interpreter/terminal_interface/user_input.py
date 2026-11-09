@@ -15,7 +15,7 @@ from rich.text import Text as RichText
 
 from ..core.llm.utils.convert_to_openai_messages import image_path_exceeds_shrink_threshold
 from .approval import _prompt_or_skip
-from .magic_commands import handle_magic_command
+from .magic_commands import handle_magic_command, is_magic_command
 from .utils.check_for_package import check_for_package
 from .utils.display_constants import PADDING_PANEL
 from .utils.find_image_path import find_image_path
@@ -90,7 +90,7 @@ def _prepare_message(interpreter, message, interactive):
         interpreter.display_message("\n\n`Exiting...`")
         raise SystemExit(0)
 
-    if message.startswith("%") and interactive:
+    if interactive and is_magic_command(message):
         handle_magic_command(interpreter, message)
         return None
 

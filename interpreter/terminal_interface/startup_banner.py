@@ -63,7 +63,7 @@ def startup_banner(interpreter):
     facts.add_row("cwd", Text(_working_directory(), style="white"))
 
     keys = Text.assemble(
-        ("%help", "bold"),
+        ("/help", "bold"),
         (" commands", "bright_black"),
         ("   ·   ", "bright_black"),
         ("/exit", "bold"),

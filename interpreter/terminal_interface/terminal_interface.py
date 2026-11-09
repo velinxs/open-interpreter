@@ -48,7 +48,6 @@ from .approval import NO_APPROVER_NOTICE, _prompt_or_skip, handle_confirmation
 from .components.code_block import CodeBlock
 from .components.message_block import MessageBlock
 from .escape_watch import watch_for_escape
-from .magic_commands import handle_magic_command
 from .startup_banner import print_startup_banner
 from .user_input import _prepare_message, _print_mode_banner
 from .utils.check_for_package import check_for_package
