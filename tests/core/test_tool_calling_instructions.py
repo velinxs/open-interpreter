@@ -1,6 +1,74 @@
+"""The system-message appendix that only tool-calling models receive.
+
+It is the one place that can say how the tools relate to each other: the tool
+schemas describe themselves in isolation, and the base prompt is shared with
+markdown-mode models that have no `edit` tool at all. It is also unmeasured
+elsewhere — the session-wide prompt budget test runs with
+`supports_functions = False` — while being re-sent with every request of
+every function-calling session.
+"""
+
 import unittest
 
+import tiktoken
+
+from interpreter.core.default_system_message import default_system_message
 from interpreter.core.llm.llm import _TOOL_CALLING_INSTRUCTIONS
+from interpreter.core.llm.tool_schema import tool_schema
+
+_enc = tiktoken.get_encoding("cl100k_base")
+
+# 219 tokens, of which 92 are the file-editing paragraph. That paragraph pays
+# for itself the first time it prevents a `sed -i`: a shell rewrite applies
+# with no diff for the user to approve, and a botched one costs a turn to
+# notice, a turn to diagnose and a turn to repair — with the whole mess then
+# sitting in the history of every later request. Raise this only for a stated
+# addition, never to make a red test green.
+TOOL_CALLING_INSTRUCTIONS_TOKEN_BUDGET = 225
+
+
+def test_the_appendix_stays_within_its_token_budget():
+    """A drift guard, since this text ships with every function-calling request."""
+    assert len(_enc.encode(_TOOL_CALLING_INSTRUCTIONS)) <= TOOL_CALLING_INSTRUCTIONS_TOKEN_BUDGET
+
+
+def test_the_appendix_sends_file_changes_through_the_edit_tool():
+    """The model is told to change files with `edit`, and not with the shell.
+
+    Nothing used to say which tool changes a file. The schemas describe
+    `execute` and `edit` separately, neither mentions the other, and a model
+    choosing between them reaches for the shell it already knows. Each shell
+    form named here rewrites the file with no diff for the user to approve,
+    and makes quoting and line endings the model's problem instead of the
+    runner's.
+    """
+    text = _TOOL_CALLING_INSTRUCTIONS
+    assert "`edit`" in text
+    assert "sed -i" in text
+    assert "heredoc" in text
+
+
+def test_the_execute_schema_points_at_edit_for_file_changes():
+    """`execute`'s own description names `edit`, because that is where the model chooses.
+
+    A model picking a tool reads the tool list, not a system prompt it saw at
+    the top of a long conversation. Saying it in both places is cheap, and the
+    tool list is where the decision actually gets made.
+    """
+    assert "edit" in tool_schema["function"]["description"]
+
+
+def test_the_base_prompt_does_not_promise_an_edit_tool():
+    """The shared prompt must not mention `edit`: markdown-mode models have none.
+
+    `interpreter/core/llm/text.py` implements no edit tool, so a model without
+    function calling can only ever write files through code. Moving this
+    guidance into the base prompt — the obvious "tidier" home for it — would
+    describe a tool half the sessions were never given, and the model would
+    either try to call it or tell the user it cannot.
+    """
+    assert "edit tool" not in default_system_message
+    assert "`edit`" not in default_system_message
 
 
 class TestToolCallingInstructions(unittest.TestCase):

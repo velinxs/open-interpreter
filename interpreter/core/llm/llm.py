@@ -22,6 +22,19 @@ from .text import run_text_llm
 _TOOL_CALLING_INSTRUCTIONS = (
     "Use only the tools in this request (`execute`, `edit`, and `view_image` when present). "
     "Read each tool's JSON schema for parameters and languages.\n\n"
+    # Nothing used to say which tool changes a file, so the model reached for
+    # the shell it already knew: `sed -i`, a `>` redirect, a heredoc. Each one
+    # rewrites the file with no diff for the user to approve, and the quoting
+    # and line-ending handling are the model's problem rather than the
+    # runner's. Stated here rather than in the base prompt because `edit`
+    # exists only for tool-calling models; text.py has no such tool, and
+    # pointing a markdown-mode model at it would describe a tool it has not
+    # been given.
+    "Change a file with `edit`, not through the shell. It takes the edit as a plain string "
+    "(no shell quoting), previews the change for the user to approve, and preserves the "
+    "file's existing line endings; `sed -i`, `>` redirects and heredocs through `execute` do "
+    "none of that. `execute` is for reading files (`grep`, `sed -n '1,40p'`) and for scratch "
+    "output you own.\n\n"
     '(What appears in the conversation log as {"role": "assistant", "type": "code", ...} '
     'or {"type": "edit", ...} is our internal storage derived from your tool call; '
     "you do not output that structure.) "
