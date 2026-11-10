@@ -129,8 +129,15 @@ def test_bang_runs_a_shell_command():
 # --- prefixes ---------------------------------------------------------------
 
 
-@pytest.mark.parametrize("line", ["%reset", "%%echo hello", "%undo"])
-def test_the_original_percent_spellings_still_work(line):
+@pytest.mark.parametrize(
+    "line, effect",
+    [
+        ("%reset", lambda i: i.resets == 1),
+        ("%%echo hello", lambda i: [args[1] for args, _ in i.shell_runs] == ["echo hello"]),
+        ("%undo", lambda i: i.messages == []),
+    ],
+)
+def test_the_original_percent_spellings_still_work(line, effect):
     """`%command` and `%%shell` keep working, undocumented.
 
     They were the only spelling for years, so they are in released
@@ -140,7 +147,9 @@ def test_the_original_percent_spellings_still_work(line):
     """
     interpreter = FakeInterpreter([_user("hi")])
     handle_magic_command(interpreter, line)
-    assert interpreter.resets or interpreter.shell_runs or interpreter.displayed
+    # The effect itself, not just "something was displayed": an unrecognised
+    # command also displays help text, so that check passes when dispatch breaks.
+    assert effect(interpreter)
 
 
 @pytest.mark.parametrize("line", ["/undo", "/help", "!ls", "%undo", "%%ls", "/hepl"])
