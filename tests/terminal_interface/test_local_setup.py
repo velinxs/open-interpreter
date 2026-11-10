@@ -206,12 +206,31 @@ def test_ollama_pings_the_model_and_restores_the_token_limits(interpreter, monke
     interpreter.llm.max_tokens = 4096
     interpreter.llm.context_window = 128000
 
+    # The RAM-based block at the end of local_setup overwrites both limits for
+    # every local model, so the final values cannot show whether the ping
+    # restored them. Sample them at the two moments that can: during the ping,
+    # and at the "Model set" message, which comes straight after the restore.
+    seen = {}
+
+    def _ping(prompt):
+        interpreter.pings.append(prompt)
+        seen["during"] = (interpreter.llm.max_tokens, interpreter.llm.context_window)
+
+    interpreter.toolbox.ai.chat = _ping
+    display = interpreter.display_message
+
+    def _display(message):
+        if message.startswith("> Model set to"):
+            seen.setdefault("after", (interpreter.llm.max_tokens, interpreter.llm.context_window))
+        display(message)
+
+    interpreter.display_message = _display
+
     local_setup(interpreter)
 
     assert interpreter.pings == ["ping"]
-    # The final RAM-based block overwrites both, which is what a local model gets.
-    assert interpreter.llm.max_tokens == 1200
-    assert interpreter.llm.context_window == 8000
+    assert seen["during"] == (1, 100)
+    assert seen["after"] == (4096, 128000)
 
 
 def test_selecting_a_download_entry_pulls_the_model(interpreter, monkeypatch):
