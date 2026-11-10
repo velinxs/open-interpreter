@@ -309,9 +309,26 @@ class TestResultIndexGuidance(unittest.TestCase):
         self.assertIn("out of range", str(context.exception))
 
     def test_fetch_bool_index_rejected(self):
-        """bool is not silently accepted as an integer index (True would fetch result 1)."""
-        with self.assertRaises(WebToolboxError):
-            self._search_result().fetch(True)
+        """bool is not silently accepted as an integer index (True would fetch result 1).
+
+        The result set needs a second entry: with one result, index 1 is out of
+        range and raises anyway, so the guard would never be what rejected it.
+        """
+        from interpreter.core.toolbox.web.web import SearchResult
+
+        result = SearchResult(
+            {
+                "results": [
+                    {"title": "T", "url": "http://a", "snippet": "S"},
+                    {"title": "U", "url": "http://b", "snippet": "S"},
+                ],
+                "backend": "serper",
+            },
+            web=self.web,
+        )
+        with self.assertRaises(WebToolboxError) as context:
+            result.fetch(True)
+        self.assertIn("single result index", str(context.exception))
 
 
 class TestStructuredOutputSchema(unittest.TestCase):
