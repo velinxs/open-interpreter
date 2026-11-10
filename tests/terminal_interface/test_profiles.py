@@ -479,6 +479,7 @@ def test_the_wtf_section_is_left_alone(interpreter):
     not exist.
     """
     profiles.apply_profile(interpreter, {**CURRENT, "wtf": {"model": "gpt-4.1"}}, "/tmp/x.yaml")
+    assert not hasattr(interpreter, "wtf")
 
 
 def test_an_old_profile_version_asks_before_migrating(interpreter, monkeypatch, capsys):
