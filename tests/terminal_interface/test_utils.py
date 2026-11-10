@@ -135,8 +135,14 @@ def test_token_counting_strips_a_provider_prefix():
     model would fall into the exception handler and report zero tokens, making
     %tokens useless for anyone not on a bare OpenAI model.
     """
-    assert count_tokens("hello world", model="openai/gpt-4o") == count_tokens("hello world", model="gpt-4o")
-    assert count_tokens("hello world", model="gpt-4o") > 0
+    # "hello world" is two tokens under every OpenAI encoding, so it could not
+    # tell gpt-4o's tokenizer from the gpt-4 fallback. This text is 7 tokens
+    # under gpt-4o and 10 under gpt-4.
+    text = "こんにちは世界 🌍 naïve café"
+    bare = count_tokens(text, model="gpt-4o")
+    assert bare > 0
+    assert count_tokens(text, model="openai/gpt-4o") == bare
+    assert count_tokens(text, model="openai/gpt-4o") != count_tokens(text, model="some-unknown-model")
 
 
 def test_an_unknown_model_falls_back_instead_of_failing():
