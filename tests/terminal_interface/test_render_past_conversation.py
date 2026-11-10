@@ -76,12 +76,15 @@ def test_active_line_chunks_are_not_rendered_as_output(render):
     out = render(
         [
             {"role": "assistant", "type": "code", "format": "python", "content": "x=1\ny=2"},
-            {"role": "computer", "type": "console", "format": "active_line", "content": 2},
+            # A string, not the int the live stream sends: the renderer only
+            # accumulates str content, so an int is ignored whether or not the
+            # active_line check exists and would not exercise it.
+            {"role": "computer", "type": "console", "format": "active_line", "content": "ACTIVE-LINE-MARKER"},
             {"role": "computer", "type": "console", "format": "output", "content": "done"},
         ]
     )
     assert "done" in out
-    assert "\n2\n" not in out
+    assert "ACTIVE-LINE-MARKER" not in out
 
 
 def test_terminal_injected_user_messages_are_suppressed(render):
