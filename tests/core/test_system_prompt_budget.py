@@ -6,6 +6,7 @@ prompt cache. A rule change is fine; growth and per-turn variation are not.
 """
 
 import os
+import shutil
 import tempfile
 
 import tiktoken
@@ -45,6 +46,10 @@ def _run_session(interpreter):
             interpreter.chat(message, display=False, stream=False)
     finally:
         os.chdir(cwd)
+        # Not tmp_path: the working directory is printed in the system prompt,
+        # and this test counts that prompt's tokens, so a longer pytest path
+        # would move the figure being budgeted.
+        shutil.rmtree(workdir, ignore_errors=True)
     return interpreter.llm.completions.calls
 
 

@@ -8,7 +8,6 @@ mid-session.
 
 import os
 import platform
-import tempfile
 
 from interpreter.core.default_system_message import desktop_environment, operating_system
 from interpreter.core.utils.assemble_system_message import assemble_system_message
@@ -35,7 +34,7 @@ def test_system_information_is_last(offline_interpreter):
     assert after.strip().endswith(os.getcwd())
 
 
-def test_changing_directory_only_changes_the_tail(offline_interpreter):
+def test_changing_directory_only_changes_the_tail(offline_interpreter, tmp_path):
     """A cd must not invalidate the cached prefix of the prompt.
 
     Providers cache a prefix, so a working directory named early would throw
@@ -46,7 +45,7 @@ def test_changing_directory_only_changes_the_tail(offline_interpreter):
     before = assemble_system_message(offline_interpreter)
 
     cwd = os.getcwd()
-    os.chdir(tempfile.mkdtemp())
+    os.chdir(tmp_path)
     try:
         after = assemble_system_message(offline_interpreter)
     finally:
@@ -190,12 +189,13 @@ def test_the_desktop_line_stays_inside_the_cached_prefix(offline_interpreter):
     assert prompt.index("- Desktop:") < prompt.index("- $PWD:")
 
 
-def test_a_deleted_working_directory_does_not_crash_the_prompt(offline_interpreter):
+def test_a_deleted_working_directory_does_not_crash_the_prompt(offline_interpreter, tmp_path):
     """os.getcwd() raises if the directory was removed under us; say so instead."""
     from interpreter.core.default_system_message import working_directory
 
     cwd = os.getcwd()
-    doomed = tempfile.mkdtemp()
+    doomed = str(tmp_path / "doomed")
+    os.mkdir(doomed)
     os.chdir(doomed)
     try:
         os.rmdir(doomed)

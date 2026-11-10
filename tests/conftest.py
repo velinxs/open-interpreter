@@ -1,6 +1,4 @@
 import os
-import tempfile
-from pathlib import Path
 
 import pytest
 
@@ -24,7 +22,7 @@ def pytest_collection_modifyitems(config, items):
 
 
 @pytest.fixture
-def offline_interpreter():
+def offline_interpreter(tmp_path):
     """An OpenInterpreter that never talks to a provider or telemetry."""
     from interpreter.core.core import OpenInterpreter
     from tests.support.fake_llm import install_fake_llm
@@ -39,7 +37,11 @@ def offline_interpreter():
     # Actions are listed in the system message when any exist, and they live in
     # the developer's real config directory. A test must measure the shipped
     # prompt, not whatever this machine happens to have installed.
-    interp.toolbox.actions.path = Path(tempfile.mkdtemp()) / "actions"
+    interp.toolbox.actions.path = tmp_path / "actions"
+    # Output past max_output is archived to oi_outputs_<pid>.log in the system
+    # temp directory; left alone, every test that truncates output appends to
+    # one file that outlives the run.
+    interp._spill_path = str(tmp_path / "outputs.log")
     interp.script = lambda replies: install_fake_llm(interp, replies)
     yield interp
     try:

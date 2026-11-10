@@ -183,7 +183,7 @@ def _alive(pid):
 
 @pytest.mark.skipif(os.name != "posix", reason="the watchdog is getppid-based, POSIX only")
 @pytest.mark.timeout(60)
-def test_a_force_killed_interpreter_takes_its_kernel_with_it():
+def test_a_force_killed_interpreter_takes_its_kernel_with_it(tmp_path):
     """SIGKILL the interpreter and its orphaned kernel exits on its own.
 
     A clean exit stops the kernel through the atexit hook, but a force-kill —
@@ -198,6 +198,9 @@ def test_a_force_killed_interpreter_takes_its_kernel_with_it():
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
+        # A SIGKILLed interpreter cannot delete the kernel connection file it
+        # wrote to the temp directory, so give it one the test owns.
+        env=dict(os.environ, TMPDIR=str(tmp_path)),
     )
     try:
         kernel_pid = None

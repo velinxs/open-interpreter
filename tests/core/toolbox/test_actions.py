@@ -7,7 +7,6 @@ specific ones. An action is an ordinary Python file whose name and one-line
 summary are all the model sees until it asks for more.
 """
 
-import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -160,9 +159,9 @@ def test_a_syntax_error_is_reported_against_the_action(actions):
         actions.load("broken")
 
 
-def test_a_missing_directory_lists_nothing(actions):
+def test_a_missing_directory_lists_nothing(actions, tmp_path):
     """No actions directory is an empty list, not an error."""
-    actions.path = Path(tempfile.mkdtemp()) / "does-not-exist"
+    actions.path = tmp_path / "does-not-exist"
 
     assert actions.list() == []
 
