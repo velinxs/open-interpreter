@@ -290,9 +290,15 @@ def test_the_ctrl_c_hint_is_dropped_in_plain_text_mode():
     plain_text_display is the proxy for stdin mode, where nothing is watching
     the terminal and the hint is noise in someone's data.
     """
-    interpreter = FakeInterpreter(plain_text_display=True)
-    _print_mode_banner(interpreter)
-    assert "CTRL-C" not in interpreter.displayed[0]
+    plain = FakeInterpreter(plain_text_display=True)
+    _print_mode_banner(plain)
+    # The banner never said "CTRL-C"; the line this mode drops is the /exit one.
+    # The interactive banner is the control: it must carry that line, or the
+    # absence below would prove nothing.
+    interactive = FakeInterpreter(plain_text_display=False)
+    _print_mode_banner(interactive)
+    assert "/exit" in interactive.displayed[0]
+    assert "/exit" not in plain.displayed[0]
 
 
 @pytest.mark.parametrize(
