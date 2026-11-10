@@ -2,7 +2,9 @@
 
 from interpreter import interpreter
 
-_replies = ["Sure.\n```python\nprint(21 * 2)\n```", "The answer is 42."]
+# The code prints 43 and the final reply never says it, so "43" can only reach
+# stdout if the code really ran and its console output was rendered.
+_replies = ["Sure.\n```python\nprint(21 * 2 + 1)\n```", "Done."]
 
 
 def _fake_completions(**params):

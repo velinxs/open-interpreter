@@ -32,4 +32,5 @@ def test_cli_stdin_mode_runs_a_turn(tmp_path):
         env=env,
     )
     assert result.returncode == 0, result.stderr
-    assert "42" in result.stdout, result.stdout
+    # 43 is printed only by the executed code; the scripted replies never contain it.
+    assert "43" in result.stdout, result.stdout
