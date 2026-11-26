@@ -18,13 +18,15 @@ from interpreter.core.llm.tool_schema import tool_schema
 
 _enc = tiktoken.get_encoding("cl100k_base")
 
-# 219 tokens, of which 92 are the file-editing paragraph. That paragraph pays
-# for itself the first time it prevents a `sed -i`: a shell rewrite applies
-# with no diff for the user to approve, and a botched one costs a turn to
-# notice, a turn to diagnose and a turn to repair — with the whole mess then
-# sitting in the history of every later request. Raise this only for a stated
-# addition, never to make a red test green.
-TOOL_CALLING_INSTRUCTIONS_TOKEN_BUDGET = 225
+# 252 tokens, of which 122 are the file paragraph. That paragraph pays for
+# itself the first time it prevents a `sed -i`: a shell rewrite applies with
+# no diff for the user to approve, and a botched one costs a turn to notice, a
+# turn to diagnose and a turn to repair — with the whole mess then sitting in
+# the history of every later request. It grew from 92 to 122 tokens when `read`
+# and `replace` arrived: it now has to say which tool looks, which changes, and
+# what to do when a replace is refused, in words a small model can follow.
+# Raise this only for a stated addition, never to make a red test green.
+TOOL_CALLING_INSTRUCTIONS_TOKEN_BUDGET = 255
 
 
 def test_the_appendix_stays_within_its_token_budget():
@@ -46,6 +48,35 @@ def test_the_appendix_sends_file_changes_through_the_edit_tool():
     assert "`edit`" in text
     assert "sed -i" in text
     assert "heredoc" in text
+
+
+def test_the_appendix_teaches_the_read_then_replace_workflow():
+    """The model is told which tool looks, which changes, and what a refusal means.
+
+    Each clause answers a failure seen with small models: reading with `cat`
+    and getting no line numbers, copying the numbers into the edit, writing
+    the old text from memory instead of from what was read, and giving up on
+    a refusal instead of using the line numbers it contains.
+    """
+    text = _TOOL_CALLING_INSTRUCTIONS
+    assert "`read`" in text and "not part of the file" in text
+    assert "`replace`" in text and "exactly as `read` showed them" in text
+    assert "matches N places" in text and "line numbers in the error" in text
+    assert "`write`" in text
+
+
+def test_the_appendix_is_plain_enough_for_a_small_model():
+    """No sentence runs long, and the tool names are in backticks.
+
+    A guard on the style the paragraph was written in: short sentences are
+    what an 8B-27B model follows reliably, and a later edit that merges them
+    into one long clause would quietly undo that.
+    """
+    paragraph = _TOOL_CALLING_INSTRUCTIONS[
+        _TOOL_CALLING_INSTRUCTIONS.index("To look at a file") : _TOOL_CALLING_INSTRUCTIONS.index("(What appears")
+    ]
+    sentences = [s for s in paragraph.replace("\n", " ").split(". ") if s.strip()]
+    assert max(len(sentence.split()) for sentence in sentences) <= 30
 
 
 def test_the_execute_schema_points_at_edit_for_file_changes():

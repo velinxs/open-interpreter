@@ -30,11 +30,18 @@ _TOOL_CALLING_INSTRUCTIONS = (
     # exists only for tool-calling models; text.py has no such tool, and
     # pointing a markdown-mode model at it would describe a tool it has not
     # been given.
-    "Change a file with `edit`, not through the shell. It takes the edit as a plain string "
-    "(no shell quoting), previews the change for the user to approve, and preserves the "
-    "file's existing line endings; `sed -i`, `>` redirects and heredocs through `execute` do "
-    "none of that. `execute` is for reading files (`grep`, `sed -n '1,40p'`) and for scratch "
-    "output you own.\n\n"
+    # Written for small models (8B-27B), so: short imperative sentences, the
+    # tool names in backticks, one rule per sentence, and no format spelled out
+    # here. The SEARCH/REPLACE layout lives in the `edit` schema, and the
+    # `replace` errors quote the real line numbers, so a wrong first attempt is
+    # corrected by the error rather than by more words in every request.
+    "To look at a file, use `read`. Its line numbers are not part of the file.\n"
+    "To change a file, use `edit`, never `sed -i`, `>` or a heredoc in `execute`: `edit` shows "
+    "the user a preview first.\n"
+    "Prefer language `replace`: the old lines exactly as `read` showed them (no numbers), then "
+    'the new lines. If it says "not found" or "matches N places", use the line numbers in the '
+    "error and call again.\n"
+    "New file: language `write`. `execute` is for running programs and searching.\n\n"
     '(What appears in the conversation log as {"role": "assistant", "type": "code", ...} '
     'or {"type": "edit", ...} is our internal storage derived from your tool call; '
     "you do not output that structure.) "
