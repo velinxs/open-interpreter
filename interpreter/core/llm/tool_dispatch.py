@@ -1,7 +1,8 @@
 """Turning a completed tool call into LMC chunks.
 
 Once the stream is done, exactly one function call may be pending: execute
-(run code), edit (apply a file edit) or view_image (show the model a file).
+(run code), edit (apply a file edit), read (show a file's numbered lines) or
+view_image (show the model a file).
 Anything else, or bad arguments, comes back as a tool response the model can
 read and correct, rather than an exception that ends the turn.
 """
@@ -10,6 +11,7 @@ import json
 import os
 
 from ..tools.file_edit import EDIT_LANGUAGES
+from .read_call import read_call_message
 from .tool_messages import generate_tool_id
 from .tool_schema import VIEW_IMAGE_ALLOWED_EXTENSIONS
 from .utils.parse_partial_json import parse_partial_json
@@ -512,12 +514,22 @@ def dispatch_function_call(llm, accumulated_deltas, request_params, tool_call_id
                 error_msg = f"edit: arguments must be a JSON object, got: {type(arguments).__name__}"
                 yield from _malformed_call(tool_call_id_for_error, function_call, error_msg)
 
+        elif function_name == "read":
+            arguments = function_call.get("arguments")
+            if isinstance(arguments, str):
+                arguments = parse_partial_json(arguments)
+            message, error_msg = read_call_message(arguments)
+            if error_msg:
+                yield from _malformed_call(tool_call_id_for_error, function_call, error_msg)
+            else:
+                yield message
+
         elif function_name:
             # Unsupported function call - yield error as tool response to maintain proper message ordering
             # The API expects: assistant (with tool_call) → tool (response) → user
             error_msg = (
                 f"Unsupported function call: '{function_name}'. "
-                f"Only 'execute', 'edit', and 'view_image' (vision models only) are supported as direct tool calls. "
+                f"Only 'execute', 'edit', 'read', and 'view_image' (vision models only) are supported as direct tool calls. "
                 f"To use '{function_name}', call it from within Python code using the execute function. "
                 f"For example: `toolbox.web.search('your query')`"
             )
@@ -542,7 +554,7 @@ def dispatch_function_call(llm, accumulated_deltas, request_params, tool_call_id
             # and the model never learns its call was dropped.
             error_msg = (
                 "Malformed tool call: function name is missing. "
-                "Call one of 'execute', 'edit', or 'view_image' (vision models only)."
+                "Call one of 'execute', 'edit', 'read', or 'view_image' (vision models only)."
             )
             yield from _malformed_call(tool_call_id_for_error, function_call, error_msg)
             if verbose:

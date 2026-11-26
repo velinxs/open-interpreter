@@ -1,7 +1,7 @@
 """The tool definitions sent to function-calling models.
 
-execute runs code, edit applies a file edit, view_image shows the model an
-image. build_request_tools() picks which of them a given turn offers.
+execute runs code, edit applies a file edit, read shows a file's numbered
+lines, view_image shows the model an image. build_request_tools() picks which of them a given turn offers.
 """
 
 import copy
@@ -108,6 +108,28 @@ edit_tool_schema = {
 }
 
 
+read_tool_schema = {
+    "type": "function",
+    "function": {
+        "name": "read",
+        "description": (
+            "Show lines of a text file, each as `number<TAB>text`. The number is not part of the file: "
+            "never put it in an edit. Shows 250 lines unless you pass start and end; "
+            "a longer file says how to read on."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Absolute path to the file"},
+                "start": {"type": "integer", "description": "First line to show (default 1)"},
+                "end": {"type": "integer", "description": "Last line to show"},
+            },
+            "required": ["path"],
+        },
+    },
+}
+
+
 def build_request_tools(interpreter, messages=None):
     """Build the ``tools`` array sent on the chat completions API request (deep copy)."""
     import copy
@@ -118,7 +140,7 @@ def build_request_tools(interpreter, messages=None):
     execute_tool["function"]["parameters"]["properties"]["language"]["description"] = (
         format_execute_language_description(languages)
     )
-    tools = [execute_tool, copy.deepcopy(edit_tool_schema)]
+    tools = [execute_tool, copy.deepcopy(edit_tool_schema), copy.deepcopy(read_tool_schema)]
     if getattr(interpreter.llm, "supports_vision", None) is True:
         if messages is None or not _inline_user_image_in_turn_after_last_assistant_text(messages):
             tools.append(copy.deepcopy(view_image_tool_schema))

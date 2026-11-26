@@ -253,6 +253,19 @@ def convert_to_openai_messages(
                     f"```{message['format']}\n{message['content']}\n```"
                 )
 
+        elif message["type"] == "read":
+            last_tool_name = "read"
+            new_message["role"] = "assistant"
+            arguments = {"path": message["content"]}
+            for key, name in (("line_start", "start"), ("line_end", "end")):
+                if message.get(key) is not None:
+                    arguments[name] = message[key]
+            if function_calling:
+                new_message["function_call"] = {"name": "read", "arguments": json.dumps(arguments)}
+                new_message["content"] = ""
+            else:
+                new_message["content"] = f"read({message['content']!r})"
+
         elif message["type"] == "console" and message.get("format") == "output":
             # A console message can arrive with no content key at all — an
             # execution that produced nothing, or a chunk assembled by a path

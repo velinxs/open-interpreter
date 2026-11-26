@@ -20,7 +20,7 @@ from .text import run_text_llm
 # Appended to the system message in tool-calling mode. Tool names, parameters, languages,
 # and execution modes live only in request.tools JSON — not duplicated here.
 _TOOL_CALLING_INSTRUCTIONS = (
-    "Use only the tools in this request (`execute`, `edit`, and `view_image` when present). "
+    "Use only the tools in this request (`execute`, `edit`, `read`, and `view_image` when present). "
     "Read each tool's JSON schema for parameters and languages.\n\n"
     # Nothing used to say which tool changes a file, so the model reached for
     # the shell it already knew: `sed -i`, a `>` redirect, a heredoc. Each one

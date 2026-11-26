@@ -16,6 +16,7 @@ from rich.panel import Panel
 from ..terminal_interface.utils.display_markdown_message import display_markdown_message
 from .llm.tool_dispatch import MAX_CONSECUTIVE_TOOL_ERRORS, give_up_notice
 from .run_code import run_pending_code
+from .run_read import run_pending_read
 from .toolbox.web.web import ApiKeyError, WebToolboxError
 from .tools.file_edit import dry_run_edit, run_edit
 from .utils.assemble_system_message import assemble_system_message
@@ -170,7 +171,7 @@ def respond(interpreter):
             "User message was not passed in. You need to pass in at least one message."
         )
 
-        if interpreter.messages[-1]["type"] not in ("code", "edit"):  # If it is, we run below
+        if interpreter.messages[-1]["type"] not in ("code", "edit", "read"):  # If it is, we run below
             try:
                 for chunk in interpreter.llm.run(messages_for_llm):
                     yield {"role": "assistant", **chunk}
@@ -505,11 +506,12 @@ def respond(interpreter):
 
         ### RUN CODE (if it's there) ###
 
-        if interpreter.messages[-1]["type"] == "code":
+        if interpreter.messages[-1]["type"] in ("code", "read"):
             # Something is about to run, so whatever came before was not a
             # thrash: the malformed-call streak starts again from here.
             state.consecutive_tool_errors = 0
-            outcome = yield from run_pending_code(interpreter, state)
+            runner = run_pending_read if interpreter.messages[-1]["type"] == "read" else run_pending_code
+            outcome = yield from runner(interpreter, state)
             if outcome == "break":
                 break
             continue

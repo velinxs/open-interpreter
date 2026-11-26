@@ -13,6 +13,7 @@ PAUSE = "pause"  # end the turn with the code still pending; drive(None) resumes
 
 DECLINED_NOTICE = "[User declined to run this code.]"
 EDIT_DECLINED_NOTICE = "[User declined to apply this edit.]"
+READ_DECLINED_NOTICE = "[User declined to read this file.]"
 
 
 def drive(interpreter, message=None, *, approve=None):
@@ -38,7 +39,7 @@ def drive(interpreter, message=None, *, approve=None):
                 continue  # resuming the generator runs the code
             yield chunk
             if decision == SKIP:
-                notice = EDIT_DECLINED_NOTICE if chunk.get("format") == "edit" else DECLINED_NOTICE
+                notice = {"edit": EDIT_DECLINED_NOTICE, "read": READ_DECLINED_NOTICE}.get(chunk.get("format"), DECLINED_NOTICE)
                 interpreter.messages.append({"role": "user", "type": "message", "content": notice, "source": "session"})
             return
     finally:

@@ -98,6 +98,35 @@ def handle_confirmation(interpreter, chunk, active_block):
             active_block.end()
             active_block = None
 
+        if chunk.get("format") == "read":
+            # Reading is shown as a plain question: there is no code to preview,
+            # so the path and range are the whole of what is being approved.
+            read_info = chunk["content"]
+            first, last = read_info.get("line_start"), read_info.get("line_end")
+            span = "" if first is None and last is None else f" (lines {first or 1}-{last or 'end'})"
+            print("", flush=True)
+            read_prompt = f"Would you like to read {read_info['content']}{span}? (y/n)\n\n"
+            if not interpreter.plain_text_display:
+                read_prompt = "  " + read_prompt + "  "
+            try:
+                response = prompt_choice(read_prompt, ("y", "n"))
+                declined_notice = "[User declined to read this file.]"
+            except NoInteractiveInput:
+                response = "n"
+                declined_notice = NO_APPROVER_NOTICE
+            if response == "y":
+                return active_block, "continue"
+            interpreter.messages.append(
+                {
+                    "role": "user",
+                    "type": "message",
+                    "content": declined_notice,
+                    "sent_at": time.time(),
+                    "source": "terminal",
+                }
+            )
+            return active_block, "break"
+
         if chunk.get("format") == "edit":
             # Edit tool confirmation — ask y/n (no "edit" option since the
             # content is structured JSON). Target path is already shown
