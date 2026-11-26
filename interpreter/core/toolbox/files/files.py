@@ -1,7 +1,7 @@
-import difflib
 import os
 import re
 
+from ...tools.replace import replace_text
 from ...utils.lazy_import import lazy_import
 
 # Lazy imports
@@ -236,39 +236,14 @@ class Files:
 
     def edit(self, path, original_text, replacement_text):
         """
-        Edits a file on the filesystem, replacing the original text with the replacement text.
+        Replace original_text with replacement_text in the file at path.
+
+        original_text must occur exactly once. If it occurs several times the
+        error lists the line numbers; if it is absent the error quotes the
+        closest text. Nothing is written in either case. The file's line
+        endings, final newline and permissions are kept.
 
         Returns:
-            None
+            str: the changed lines, with line numbers.
         """
-        with open(path) as file:
-            filedata = file.read()
-
-        if original_text not in filedata:
-            matches = get_close_matches_in_text(original_text, filedata)
-            if matches:
-                suggestions = ", ".join(matches)
-                raise ValueError(f"Original text not found. Did you mean one of these? {suggestions}")
-
-        filedata = filedata.replace(original_text, replacement_text)
-
-        with open(path, "w") as file:
-            file.write(filedata)
-
-
-def get_close_matches_in_text(original_text, filedata, n=3):
-    """
-    Returns the closest matches to the original text in the content of the file.
-    """
-    words = filedata.split()
-    original_words = original_text.split()
-    len_original = len(original_words)
-
-    matches = []
-    for i in range(len(words) - len_original + 1):
-        phrase = " ".join(words[i : i + len_original])
-        similarity = difflib.SequenceMatcher(None, original_text, phrase).ratio()
-        matches.append((similarity, phrase))
-
-    matches.sort(reverse=True)
-    return [match[1] for match in matches[:n]]
+        return replace_text(path, original_text, replacement_text)

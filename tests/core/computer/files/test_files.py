@@ -1,3 +1,5 @@
+import os
+import tempfile
 import unittest
 from unittest import mock
 
@@ -20,35 +22,84 @@ class TestFiles(unittest.TestCase):
         # Assert
         mock_aifs.search.assert_called_once_with(mock_args, mock_kwargs)
 
+    def _file(self, directory, content):
+        path = os.path.join(directory, "target.txt")
+        with open(path, "wb") as handle:
+            handle.write(content)
+        return path
+
     def test_edit_original_text_in_filedata(self):
-        # Arrange
-        mock_open = mock.mock_open(read_data="foobar")
-        mock_write = mock_open.return_value.write
+        """The text is replaced on disk and the reply quotes the changed line with its number.
 
-        # Act
-        with mock.patch("interpreter.core.toolbox.files.files.open", mock_open):
-            self.files.edit("example/filepath/file", "foobar", "foobarbaz")
+        This used to mock `open` and assert the mock was written to, which
+        proved only that the code called open. Here the file itself is checked.
+        """
+        with tempfile.TemporaryDirectory() as directory:
+            path = self._file(directory, b"foobar\n")
 
-        # Assert
-        mock_open.assert_any_call("example/filepath/file")
-        mock_open.assert_any_call("example/filepath/file", "w")
-        mock_write.assert_called_once_with("foobarbaz")
+            result = self.files.edit(path, "foobar", "foobarbaz")
+
+            with open(path, "rb") as handle:
+                self.assertEqual(handle.read(), b"foobarbaz\n")
+            self.assertIn("     1\tfoobarbaz", result)
 
     def test_edit_original_text_not_in_filedata(self):
-        # Arrange
-        mock_open = mock.mock_open(read_data="foobar")
+        """Text that is absent is an error and the file is untouched.
 
-        # Act
-        with self.assertRaises(ValueError) as context_manager:
-            with mock.patch("interpreter.core.toolbox.files.files.open", mock_open):
-                self.files.edit("example/filepath/file", "barbaz", "foobarbaz")
+        The old implementation rewrote the file unchanged and returned normally
+        when it found no close match, so a caller believed the edit had happened.
+        """
+        with tempfile.TemporaryDirectory() as directory:
+            path = self._file(directory, b"foobar\n")
 
-        # Assert
-        mock_open.assert_any_call("example/filepath/file")
-        self.assertEqual(
-            str(context_manager.exception),
-            "Original text not found. Did you mean one of these? foobar",
-        )
+            with self.assertRaises(ValueError) as context_manager:
+                self.files.edit(path, "barbaz", "foobarbaz")
+
+            self.assertIn("was not found", str(context_manager.exception))
+            with open(path, "rb") as handle:
+                self.assertEqual(handle.read(), b"foobar\n")
+
+    def test_edit_refuses_text_that_occurs_more_than_once(self):
+        """An ambiguous edit changes nothing and names the lines.
+
+        The old implementation replaced every occurrence, so a short
+        original_text could silently rewrite a file in places the caller never
+        meant.
+        """
+        with tempfile.TemporaryDirectory() as directory:
+            path = self._file(directory, b"x = 1\ny = 2\nx = 1\n")
+
+            with self.assertRaises(ValueError) as context_manager:
+                self.files.edit(path, "x = 1", "x = 9")
+
+            self.assertIn("lines 1, 3", str(context_manager.exception))
+            with open(path, "rb") as handle:
+                self.assertEqual(handle.read(), b"x = 1\ny = 2\nx = 1\n")
+
+    def test_edit_keeps_crlf_line_endings(self):
+        """A Windows file stays CRLF; text mode used to rewrite it as LF."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = self._file(directory, b"one\r\ntwo\r\n")
+
+            self.files.edit(path, "one", "uno")
+
+            with open(path, "rb") as handle:
+                self.assertEqual(handle.read(), b"uno\r\ntwo\r\n")
+
+    def test_edit_handles_text_containing_the_block_markers(self):
+        """Text with a `=======` line goes through, since this entry point has no block syntax.
+
+        reStructuredText underlines and markdown rules are exactly this, and a
+        program calling edit() has no reason to be limited by a format meant
+        for a model.
+        """
+        with tempfile.TemporaryDirectory() as directory:
+            path = self._file(directory, b"Title\n=======\nbody\n")
+
+            self.files.edit(path, "Title\n=======", "Heading\n=======")
+
+            with open(path, "rb") as handle:
+                self.assertEqual(handle.read(), b"Heading\n=======\nbody\n")
 
 
 class TestTextFileReader(unittest.TestCase):

@@ -188,8 +188,8 @@ def _span_for_deletion(text, start, end):
     return start, end
 
 
-def plan_replace(target, code):
-    """Apply every block in memory. Raises ReplaceError, touching nothing."""
+def plan_blocks(target, blocks):
+    """Apply [(search, replace)] to the file in memory. Raises ReplaceError, touching nothing."""
     real_path = os.path.realpath(target)
     try:
         text = Path(real_path).read_bytes().decode("utf-8")
@@ -207,7 +207,6 @@ def plan_replace(target, code):
             )
         text = text.replace("\r\n", "\n")
 
-    blocks = parse_blocks(code)
     spans = []
     for index, (search, replacement) in enumerate(blocks, 1):
         label = f"block {index}" if len(blocks) > 1 else "the block"
@@ -266,6 +265,11 @@ def plan_replace(target, code):
     return Plan(real_path, text, new, crlf, ranges)
 
 
+def plan_replace(target, code):
+    """plan_blocks for SEARCH/REPLACE text, as the model writes it."""
+    return plan_blocks(target, parse_blocks(code))
+
+
 def _confirmation(plan, target):
     new_lines = plan.new.split("\n")
     total = len(new_lines)
@@ -281,9 +285,9 @@ def _confirmation(plan, target):
     return f"Replaced {blocks} {noun} in {target}.\n" + "\n".join(parts)
 
 
-def run_replace(target, code):
-    """Apply the blocks and write the file atomically. Returns what changed."""
-    plan = plan_replace(target, code)
+def run_blocks(target, blocks):
+    """Apply [(search, replace)] and write the file atomically. Returns what changed."""
+    plan = plan_blocks(target, blocks)
     data = plan.new.replace("\n", "\r\n") if plan.crlf else plan.new
     directory = os.path.dirname(plan.real_path)
     # The temp file lives next to the real file so os.replace never crosses a
@@ -302,6 +306,21 @@ def run_replace(target, code):
         if temp and os.path.exists(temp):
             os.remove(temp)
     return _confirmation(plan, target)
+
+
+def run_replace(target, code):
+    """Apply SEARCH/REPLACE text and write the file atomically. Returns what changed."""
+    return run_blocks(target, parse_blocks(code))
+
+
+def replace_text(target, old, new):
+    """Replace `old`, which must occur exactly once, with `new`; the same engine without the block syntax.
+
+    For code calling it directly (`toolbox.files.edit`). The block format
+    cannot carry text that has a `=======` line in it, and a program has no
+    reason to go through it.
+    """
+    return run_blocks(target, [(old.replace("\r\n", "\n"), new.replace("\r\n", "\n"))])
 
 
 def dry_run_replace(target, code):
