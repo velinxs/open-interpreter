@@ -40,6 +40,6 @@ def syntax_lang_for_target_path(target):
 
 
 def syntax_lang_for_dry_run(target, edit_language):
-    if edit_language == "patch":
+    if edit_language in ("patch", "replace"):
         return "diff"
     return syntax_lang_for_target_path(target)

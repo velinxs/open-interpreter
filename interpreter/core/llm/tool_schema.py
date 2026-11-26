@@ -70,6 +70,9 @@ edit_tool_schema = {
         "description": (
             "Edit or create a file at an absolute path.\n"
             "Languages:\n"
+            "  replace — change text already in the file. code: a `<<<<<<< SEARCH` line, the exact old lines, "
+            "a `=======` line, the new lines, a `>>>>>>> REPLACE` line. The old text must occur exactly once "
+            "(add neighbouring lines to make it unique); empty new text deletes the lines. Prefer this.\n"
             "  write — create a NEW file; code is the full file body (UTF-8). Errors if target exists.\n"
             "  sed   — sed script (in-place); line-oriented text edits, multi-line OK. Use for regex search/replace.\n"
             "  gawk  — GNU awk program (in-place). General text processing, columnar data, multi-line patterns.\n"
@@ -88,7 +91,7 @@ edit_tool_schema = {
                 "language": {
                     "type": "string",
                     "enum": EDIT_LANGUAGES_ENUM,
-                    "description": "write | sed | gawk | jq | yq | poke | comby | patch",
+                    "description": "replace | write | sed | gawk | jq | yq | poke | comby | patch",
                 },
                 "code": {
                     "type": "string",

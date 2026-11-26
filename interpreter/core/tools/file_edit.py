@@ -15,6 +15,7 @@ In-place edit strategies (Windows cross-drive safety):
   - cwd in target's parent: gawk, patch — tool must edit in place (e.g. gawk without
     print); run with cwd set to the target directory so tool temps stay on that drive.
   - direct open: poke (binary), write (new files only).
+  - pure Python, no binary: replace (exact SEARCH/REPLACE blocks; see replace.py).
 """
 
 import json
@@ -27,6 +28,7 @@ import tempfile
 from pathlib import Path
 
 from ..terminal.languages.resolve_bash import resolve_bash_executable
+from .replace import dry_run_replace, run_replace
 
 EDIT_LANGUAGES = frozenset(
     {
@@ -34,6 +36,7 @@ EDIT_LANGUAGES = frozenset(
         "gawk",
         "jq",
         "write",
+        "replace",
         "yq",
         "poke",
         "comby",
@@ -519,6 +522,10 @@ def dry_run_edit(language, code, target):
     if language == "poke" or language == "write":
         return None
 
+    if language == "replace":
+        _validate_target(target, must_exist=True)
+        return dry_run_replace(target, code)
+
     def _preview(result, *, append_diff=None):
         out = _subprocess_text(result)
         if not out:
@@ -642,6 +649,9 @@ def run_edit(language, code, target):
 
     if language == "write":
         return run_write(target, code)
+    if language == "replace":
+        _validate_target(target, must_exist=True)
+        return run_replace(target, code)
     if language == "sed":
         return run_sed(target, code)
     if language == "gawk":
