@@ -452,6 +452,18 @@ the block**, which is what lets a denylist rule catch a dangerous line buried in
 long script. An invalid regex raises at load time rather than silently never
 matching.
 
+#### Rules for the `read` tool
+
+The `read` tool (numbered file lines) goes through the same rules as code, with
+`language: read` and the file's **absolute path** as the text a rule is matched
+against. So `{language: read, match: exact, pattern: "/etc/hosts"}` lets that one
+file through in allowlist mode, and `{language: read, match: regex, pattern: '\.ssh/'}`
+makes denylist mode stop on anything under a `.ssh` directory. In `prompt` mode a
+read asks, and in `all` mode it does not, exactly as `cat` would. The `read`
+prompt offers only `y`/`n`, so a `read` allowlist rule has to be written by hand;
+`a` ("add to allowlist") exists only at the code prompt. The `edit` tool is not
+matched by rules at all: it asks in every mode except `all`.
+
 Rules can come from four places, merged in this order with duplicates dropped
 (duplicate = same `language`/`match`/`pattern` triple):
 
