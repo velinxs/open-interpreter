@@ -1,10 +1,5 @@
-"""
-This is NOT jupyter language, this is just python.
-Gotta split this out, generalize it, and move all the python additions to python.py, which imports this
-"""
+"""Python, run in an ipykernel: start, restart, one listener thread per request, idle timeout."""
 
-import ast
-import logging
 import os
 import queue
 import re
@@ -23,17 +18,12 @@ from ...llm.session_env import kernel_env
 from ..base_language import BaseLanguage
 from .jupyter_display import display_chunk
 from .python_preprocess import (
-    add_active_line_prints,
     preprocess_python,
-    string_to_python,
     strip_redundant_definitions_and_assignments,
     strip_redundant_imports,
-    wrap_in_try_except,
 )
 from .python_state import PythonStateMixin
 from .subprocess_language import DEFAULT_IDLE_TIMEOUT, _env_seconds
-
-DEBUG_MODE = False
 
 # When running from an executable, ipykernel calls itself infinitely
 # This is a workaround to detect it and launch it manually
@@ -195,13 +185,6 @@ ip.display_formatter.active_types = ['text/markdown', 'text/plain', 'image/png',
         for _ in self.run(ipython_config):
             pass
 
-        # DISABLED because it doesn't work??
-        # Disable color outputs in the terminal, which don't look good in OI and aren't useful
-        # code = """
-        # from IPython.core.getipython import get_ipython
-        # get_ipython().colors = 'NoColor'
-        # """
-        # self.run(code)
 
     # A counter that fences listeners. Each execute request takes the next
     # number, and a listener only reads the iopub channel while its own number
@@ -306,24 +289,6 @@ ip.display_formatter.active_types = ['text/markdown', 'text/plain', 'image/png',
                 return
             yield {"type": "console", "format": "output", "content": self.RESTART_NOTICE}
 
-        ################################################################
-        ### OFFICIAL OPEN INTERPRETER GOVERNMENT ISSUE SKILL LIBRARY ###
-        ################################################################
-
-        # try:
-        #     functions = string_to_python(code)
-        # except:
-        #     # Non blocking
-        #     functions = {}
-
-
-        #     if not os.path.exists(skill_library_path):
-        #         os.makedirs(skill_library_path)
-
-        #     for filename, function_code in functions.items():
-        #         with open(f"{skill_library_path}/{filename}.py", "w") as file:
-        #             file.write(function_code)
-
         self.finish_flag = False
         try:
             try:
@@ -427,8 +392,6 @@ ip.display_formatter.active_types = ['text/markdown', 'text/plain', 'image/png',
                     return
                 # If self.finish_flag = True, and we didn't set it (we do below), we need to stop. That's our "stop"
                 if self.finish_flag == True:
-                    if DEBUG_MODE:
-                        print("interrupting kernel!!!!!")
                     self.km.interrupt_kernel()
                     return
                 # For async usage
@@ -483,15 +446,9 @@ ip.display_formatter.active_types = ['text/markdown', 'text/plain', 'image/png',
                 # Any message from the kernel is proof it is still doing something.
                 last_activity = time.monotonic()
 
-                if DEBUG_MODE:
-                    print("-----------" * 10)
-                    print("Message received:", msg["content"])
-                    print("-----------" * 10)
 
                 if msg["header"]["msg_type"] == "status" and msg["content"]["execution_state"] == "idle":
                     # Set finish_flag and return when the kernel becomes idle
-                    if DEBUG_MODE:
-                        print("from thread: kernel is idle")
                     self.finish_flag = True
                     return
 
@@ -536,8 +493,6 @@ ip.display_formatter.active_types = ['text/markdown', 'text/plain', 'image/png',
         self.listener_thread = threading.Thread(target=iopub_message_listener, daemon=True)
         self.listener_thread.start()
 
-        if DEBUG_MODE:
-            print("thread is on:", self.listener_thread.is_alive(), self.listener_thread)
 
     def _display_chunk(self, data):
         """Forward a display, with images only if the model can actually see them."""
@@ -570,8 +525,6 @@ ip.display_formatter.active_types = ['text/markdown', 'text/plain', 'image/png',
             if self.listener_thread:
                 try:
                     output = message_queue.get(timeout=0.1)
-                    if DEBUG_MODE:
-                        print(output)
                     yield output
 
                 except queue.Empty:
@@ -580,12 +533,8 @@ ip.display_formatter.active_types = ['text/markdown', 'text/plain', 'image/png',
 
                         try:
                             output = message_queue.get(timeout=0.1)
-                            if DEBUG_MODE:
-                                print(output)
                             yield output
                         except queue.Empty:
-                            if DEBUG_MODE:
-                                print("we're done")
                             break
                 except KeyboardInterrupt:
                     # Handle KeyboardInterrupt during output capture
