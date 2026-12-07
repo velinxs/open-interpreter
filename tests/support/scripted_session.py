@@ -59,4 +59,39 @@ def run_scripted_session(interpreter, workdir):
             interpreter.chat(user_message, display=False, stream=False)
     finally:
         os.chdir(cwd)
-    return [count_prompt_tokens(call["messages"]) for call in fake.calls]
+    return [count_prompt_tokens(_without_workdir(call["messages"], workdir)) for call in fake.calls]
+
+
+def _without_workdir(messages, workdir):
+    """The messages with the session's working directory replaced by a fixed name.
+
+    The directory is printed in the system prompt and in the REPL state line
+    after every Python call, so it is in every request several times over. Its
+    length is not a property of the code: pytest's temp path grows with the run
+    number and with how many tests ran first, and a long TMPDIR adds hundreds
+    of tokens. Counting it made this measurement fail in a full run and pass
+    alone. Both spellings are replaced because the kernel reports the resolved
+    path.
+    """
+    names = {str(workdir), os.path.realpath(str(workdir))}
+
+    def clean(text):
+        for name in sorted(names, key=len, reverse=True):
+            text = text.replace(name, "/work")
+        return text
+
+    cleaned = []
+    for message in messages:
+        content = message.get("content")
+        if isinstance(content, str):
+            message = {**message, "content": clean(content)}
+        elif isinstance(content, list):
+            message = {
+                **message,
+                "content": [
+                    {**part, "text": clean(part["text"])} if isinstance(part.get("text"), str) else part
+                    for part in content
+                ],
+            }
+        cleaned.append(message)
+    return cleaned

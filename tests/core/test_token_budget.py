@@ -6,21 +6,21 @@ accidental growth fails; Phase 3 lowers it as the prompts shrink.
 
 from tests.support.scripted_session import SCRIPT, run_scripted_session
 
-# Measured 35,534. It was 34,286 when the limit was set (42,272 before the
-# Phase 3 prompt work); the distribution and desktop lines in System Information
-# added ~12 tokens to each of the twelve requests.
+# Measured 33,935 with the working directory normalised (see
+# scripted_session._without_workdir). It was 35,534 while the directory's own
+# path was being counted: about 130 tokens of every request were pytest's temp
+# path, which is why this test failed inside a full run and passed alone.
 #
-# Raised 35,500 -> 35,600 for that addition, and for a property of this test
-# worth knowing before chasing a failure: the figure is not purely a function of
-# the code. The scripted session executes real Python, and what that code prints
-# — tracebacks especially — lands in history and is re-sent with every later
-# request, so installing or removing packages on the machine moves the total by
-# a few tokens per request. A reading taken here before the optional OS extras
-# were installed came out 36 lower on identical code.
+# The figure is still not purely a function of the code. The scripted session
+# executes real Python, and what that code prints (tracebacks especially) lands
+# in history and is re-sent with every later request, so installing or removing
+# packages moves the total by a few tokens per request, and a run under a
+# different TMPDIR read 33,125. The budget is the default-path reading plus
+# about one percent.
 #
 # So: a failure of tens of tokens is worth confirming against a rollback before
 # assuming the last change caused it. A failure of hundreds is real drift.
-TOKEN_BUDGET = 35600
+TOKEN_BUDGET = 34300
 
 
 def test_scripted_session_stays_under_token_budget(offline_interpreter, tmp_path):
