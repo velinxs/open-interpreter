@@ -1,12 +1,50 @@
 # AGENTS.md
 
-Open Interpreter — Python CLI (3.10+) that lets LLMs execute code locally. Uses LiteLLM, ipykernel/jupyter-client, Rich, FastAPI.
+Open Interpreter, reworked: a Python CLI (3.12+, developed on 3.14) that lets an LLM act on a
+machine by running code. The goal of this branch is a **low-token agentic harness for systems
+management and coding, on local and remote models**, where the model acts mainly through
+**Python actions** in a persistent kernel and JSON tool calls are optional. Uses LiteLLM,
+ipykernel/jupyter-client, Rich, FastAPI.
 
-This repo (`endolith/open-interpreter`) is the community-maintained home of OI Classic (Python). Contributions belong here (branches `main` and `classic/develop`). The original home [openinterpreter/openinterpreter](https://github.com/openinterpreter/openinterpreter) is now an unrelated Rust coding agent (Codex fork). Do not treat it as upstream or copy its architecture. OpenInterpreter.com is now dedicated to an unrelated desktop tool.
+This is branch `rework` of the fork `velinxs/open-interpreter`. It forked from endolith's
+`classic/develop` and is **not expected to merge back**; depend freely on its own structure.
+Fixes flow one way, from `upstream/main` and `upstream/classic/develop` into here, by hand:
+upstream rewrote `classic/develop`'s history and the files are split differently, so nothing
+cherry-picks. The original [openinterpreter/openinterpreter](https://github.com/openinterpreter/openinterpreter)
+is an unrelated Rust agent, and openinterpreter.com now belongs to an unrelated product: **no
+code here may contact that domain** (`tests/core/test_no_telemetry.py` enforces it).
+
+`docs/REWORK-REVIEW-2026-12-01.md` is the whole-repo review this work follows: what is
+off-goal, measured token costs, known defects, and which tests each change touches.
+
+## What matters here
+
+- **Tokens.** Anything in the system prompt or a tool schema is sent with every request, and
+  anything printed into the conversation is re-sent with every later one. Measure, don't
+  estimate (`tiktoken`, `cl100k_base`); the budget tests record the current figures. Prefer an
+  error message at the call site to a standing instruction.
+- **Python actions first.** A capability should exist as a call in the kernel
+  (`toolbox.files.read`, `toolbox.browser.open`) backed by the same engine as any tool-call
+  version of it, so the two ways of working cannot drift apart.
+- **Desktop control is a primary feature** and must keep working: `--os`, the toolbox's
+  `mouse`/`keyboard`/`display`, and the private Xvfb screen in `toolbox/display/virtual.py`.
+- **The browser is obscura** (`toolbox.web.fetch` fallback and `toolbox.browser`), an external
+  binary found through `INTERPRETER_OBSCURA`. Tests must not start a real one by accident;
+  `tests/conftest.py` points that variable at nothing by default.
+- **Headless is a first-class caller.** Nothing may block on a prompt, sleep for effect, or
+  swallow an error when there is no terminal: raise instead.
 
 ## Development setup
 
-This is the classic/develop branch which is a mess. Don't bother running tests and stuff, those only work in the main branch.
+    uv sync --python 3.14 --group dev --extra server
+    .venv/bin/ruff check interpreter tests scripts
+    env -u OPENAI_API_KEY .venv/bin/python -m pytest -q -m "not integration" --timeout=300 tests
+
+The full suite runs in one process in about five minutes and must be green. Unset
+`OPENAI_API_KEY`: with it set, `integration` tests make real, billed API calls. Tests that
+need a real kernel, Xvfb or obscura start one and are skipped where it is missing. No module
+may exceed 600 lines (`tests/test_module_sizes.py`); put new code in a new module rather than
+growing one.
 
 ## Configuration
 
@@ -19,8 +57,7 @@ edges in the loader. Read it before changing anything under
 `interpreter/terminal_interface/profiles/` or the flag table in
 `interpreter/terminal_interface/arguments.py`, and update it when those change.
 
-Note that this branch sets `_DEFAULT_PROFILE = "develop.yaml"` in `arguments.py`;
-`main` uses `default.yaml`.
+The default profile is `develop.yaml` (`_DEFAULT_PROFILE` in `arguments.py`).
 
 ## Code change guidelines
 
@@ -52,8 +89,7 @@ When changing code, update **all** relevant documentation:
 
 ### PRs and Issues
 
-- In the develop branch, don't create PRs.  Features will be merged into `main` as PRs eventually.
-
-#### CodeRabbit review workflow
-
-No PRs, so no CodeRabbit. :D
+- Work lands on `rework` as commits pushed to the fork; there are no PRs for it and nothing
+  here is staged for upstreaming.
+- A fix worth offering to endolith is a separate, small PR against `upstream/main`, cut from
+  `upstream/main` in its own worktree, never from this branch.
