@@ -67,7 +67,12 @@ def test_each_block_is_appended_not_overwritten(tmp_path):
     assert "OI OUTPUT BLOCK 2" in contents
 
 
-def test_the_awk_range_in_the_note_extracts_exactly_that_block(tmp_path):
+def test_one_commands_block_can_be_cut_out_of_the_archive_by_its_markers(tmp_path):
+    """Each command's output sits between its own BLOCK n / END BLOCK n lines.
+
+    The notice names a block number; this is what makes that number usable,
+    with awk here and equally with grep or sed.
+    """
     path = tmp_path / "outputs.log"
     oi = FakeInterpreter(path, max_output=100)
     feed(oi, {"m": 1}, "AAAA\n" * 100)
@@ -133,18 +138,52 @@ def test_writes_stay_linear_in_the_size_of_the_output(tmp_path):
     assert written < 4 * len(payload)
 
 
-def test_truncate_output_leads_with_shaping_advice_and_ends_with_the_note():
-    out = truncate_output("z" * 5000, max_output_chars=100, spill_note="ARCHIVE_NOTE.")
-    assert "echo OK" in out
-    assert "FAILED" in out
-    assert "ARCHIVE_NOTE." in out
-    assert out.index("echo OK") < out.index("ARCHIVE_NOTE.")
+def test_the_truncation_notice_is_one_short_line():
+    """The notice is a single line of a few dozen tokens, naming the archive.
+
+    It stays in history with the output and is re-sent with every later
+    request. The old one was six lines, about 190 tokens with its archive
+    note, repeating advice the system prompt already gives.
+    """
+    import tiktoken
+
+    out = truncate_output("z" * 5000, max_output_chars=100, spill_note="Full text: /tmp/o.log, block 3; grep that file.")
+
+    notice, rest = out.split("\n", 1)
+    assert notice.startswith("[Output truncated: 5,000 characters, first and last 50 shown.")
+    assert "Full text: /tmp/o.log, block 3" in notice and notice.endswith("]")
+    assert len(tiktoken.get_encoding("cl100k_base").encode(notice)) <= 45
+    assert rest == "z" * 50 + "\n[...]\n" + "z" * 50
 
 
-def test_truncate_output_without_an_archive_still_advises():
+def test_without_an_archive_the_notice_says_how_to_ask_for_less():
+    """With nowhere to point, the notice suggests shaping the command instead."""
     out = truncate_output("z" * 5000, max_output_chars=100)
-    assert "grep" in out
-    assert "archived at" not in out
+
+    assert "grep" in out.split("\n", 1)[0]
+    assert "Full text" not in out
+
+
+def test_streamed_output_keeps_one_notice_and_its_real_beginning():
+    """Truncating again as each chunk arrives never stacks notices or loses the head.
+
+    This is how output really arrives: a chunk is appended to text that was
+    already truncated, and the result is truncated again. The old notice
+    embedded the data's length, so its own "remove the previous notice" check
+    stopped matching once more output came in: notices piled up at the top and
+    pushed the first lines of the real output out of the kept head.
+    """
+    lines = [f"line {n:04d} " + "x" * (n % 7) + "\n" for n in range(400)]
+    content, total = "", 0
+    for line in lines:
+        total += len(line)
+        content = truncate_output(content + line, max_output_chars=600, total=total)
+
+    assert content.count("[Output truncated: ") == 1
+    notice, body = content.split("\n", 1)
+    assert f"{total:,} characters" in notice, "the notice should report the real size, not the truncated one"
+    assert body.startswith("line 0000 "), body[:60]
+    assert body.rstrip().endswith(lines[-1].rstrip())
 
 
 @pytest.mark.parametrize("max_output", [50, 100, 1000])

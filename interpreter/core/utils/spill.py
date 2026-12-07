@@ -87,9 +87,8 @@ def _record_full_output(interpreter, message, chunk_content):
         # the archive.
         return None
     interpreter._spill_pending = ""
-    return (
-        f"If you need the part that was cut, the full output is archived at "
-        f"{path} as block {index} (earlier blocks from this session are still "
-        f"in that file). Grep it for what you need, or read just this block "
-        f"with `awk '/^===== OI OUTPUT BLOCK {index} =/,/^===== END BLOCK {index} /' {path}`."
-    )
+    # One clause, because it rides in history with the output it describes.
+    # The file is plain text with `===== OI OUTPUT BLOCK n =====` /
+    # `===== END BLOCK n` lines around each command's output, so grep works on
+    # it directly.
+    return f"Full text: {path}, block {index}; grep that file instead of re-running."

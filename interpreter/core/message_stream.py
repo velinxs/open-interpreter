@@ -195,6 +195,9 @@ def respond_and_store(interpreter):
                     interpreter.messages[-1]["content"],
                     interpreter.max_output,
                     spill_note=spill_note,
+                    # The archive has counted every chunk; the string here has
+                    # already lost its middle.
+                    total=interpreter._spill_size if spill_note else None,
                 )
 
         # Yield a final end flag
