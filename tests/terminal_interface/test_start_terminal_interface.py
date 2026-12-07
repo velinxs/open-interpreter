@@ -249,36 +249,28 @@ def test_partial_auto_run_modes_survive_safe_mode(cli, mode):
 # --- model-specific defaults ------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    "model,context_window,supports_functions",
-    [
-        ("gpt-4", 6500, True),
-        ("openai/gpt-4", 6500, True),
-        ("gpt-4o", 123000, True),
-        ("gpt-4-vision-preview", 123000, False),
-        ("gpt-3.5-turbo", 16000, True),
-    ],
-)
-def test_known_openai_models_get_context_window_defaults(cli, model, context_window, supports_functions):
-    """OpenAI models get a context window and function support filled in.
+@pytest.mark.parametrize("model", ["gpt-4o", "gpt-4.1-mini", "gpt-4", "gpt-3.5-turbo"])
+def test_model_limits_come_from_the_registry_not_a_table_in_the_cli(cli, model):
+    """The CLI does not fill in a context window or output cap for OpenAI models.
 
-    LiteLLM does not always know these, and a missing context window makes
-    trimming fall back to a guess — the model then either wastes most of its
-    window or overflows it mid-conversation. "vision" in the name means no
-    function calling.
+    It used to: every `gpt-4*` name, including the default `gpt-4.1-mini`, was
+    given a 123,000-token window and a 4,096-token reply cap, and bare `gpt-4`
+    a 6,500 window. Those numbers were right for 2023 models and wrong for
+    everything since, and they silently capped replies. Left unset, the
+    request is sized from LiteLLM's model registry, which knows the real
+    limits and is what every other model already used.
     """
+    from interpreter.core.llm.llm import _model_window_is_known
+
     cli("--model", model)
-    assert cli.interpreter.llm.context_window == context_window
-    assert cli.interpreter.llm.max_tokens == 4096
-    assert cli.interpreter.llm.supports_functions is supports_functions
+
+    assert cli.interpreter.llm.context_window is None
+    assert cli.interpreter.llm.max_tokens is None
+    assert _model_window_is_known(model), "the registry must be able to size it, or trimming falls back to 8000"
 
 
 def test_explicit_settings_beat_the_model_defaults(cli):
-    """A context window the user asked for is not overwritten by the defaults.
-
-    Every default is guarded by `is None`. Dropping a guard would make
-    `--context_window` unusable for exactly the models that most need it.
-    """
+    """A context window and reply cap the user asked for are what the session uses."""
     cli("--model", "gpt-4", "--context_window", "100000", "--max_tokens", "8000")
     assert cli.interpreter.llm.context_window == 100000
     assert cli.interpreter.llm.max_tokens == 8000
