@@ -147,6 +147,9 @@ class BackendPlumbing:
             # Keyless: a plain HTTP request. Always available, so fetch's
             # auto-selection cannot run out of options on a fresh install.
             return True
+        if backend.lower() == "obscura":
+            # Keyless too, but an external program: available when it is installed.
+            return self._obscura_available()
         backend_keys = {
             "tavily": "TAVILY_API_KEY",
             "linkup": "LINKUP_API_KEY",

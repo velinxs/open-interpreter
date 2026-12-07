@@ -8,6 +8,7 @@ from .base import BackendPlumbing
 from .brave import BraveBackend
 from .direct import DirectMixin
 from .linkup import LinkupBackend
+from .obscura import ObscuraBackend
 from .serpapi import SerpApiBackend
 from .serper import SerperBackend
 from .tavily import TavilyBackend
@@ -16,6 +17,7 @@ __all__ = [
     "BackendPlumbing",
     "BraveBackend",
     "DirectMixin",
+    "ObscuraBackend",
     "SerperBackend",
     "SerpApiBackend",
     "TavilyBackend",

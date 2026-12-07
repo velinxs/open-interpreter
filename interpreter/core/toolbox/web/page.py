@@ -92,6 +92,10 @@ class PageMixin:
             # backends strip boilerplate and render JavaScript; this one is the
             # floor that keeps fetch usable on a fresh install.
             "direct": self._fetch_direct,
+            # A headless browser with a real Chrome fingerprint. After direct,
+            # because one HTTP request is cheaper when it works; it takes over
+            # when the site refuses that request or needs JavaScript.
+            "obscura": self._fetch_obscura,
         }
 
         # Validate backend name before touching the cache, so an invalid backend name
@@ -143,8 +147,13 @@ class PageMixin:
                 print("→ result.content | result.find(term) | result.links()")
             return fetch_result
 
-        # "direct" needs no key, so auto-selection always ends somewhere that works.
-        backends_to_try = ["serper", "linkup", "tavily", "direct"]
+        # "direct" needs no key, so auto-selection always ends somewhere that works;
+        # obscura follows it for the pages a plain request cannot get. Asked to
+        # render JavaScript with no keyed backend to do it, the browser goes first:
+        # the plain request would "succeed" with an empty shell.
+        backends_to_try = ["serper", "linkup", "tavily", "direct", "obscura"]
+        if render_js and not any(self._check_backend_available(name) for name in ("linkup",)):
+            backends_to_try = ["serper", "tavily", "obscura", "direct"]
         failed_results = []
 
         for backend_name in backends_to_try:
@@ -242,7 +251,7 @@ class PageMixin:
         """
         url = _normalize_fetch_url(url)
         native_methods = {"tavily": self._search_page_tavily}
-        emulated_backends = ("serper", "linkup", "direct")
+        emulated_backends = ("serper", "linkup", "direct", "obscura")
         hint = "→ result.matches[i]['snippet'] | page=result.fetch() → page.content"
 
         if backend:

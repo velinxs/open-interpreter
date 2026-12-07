@@ -21,6 +21,18 @@ def pytest_collection_modifyitems(config, items):
             item.add_marker(skip_network)
 
 
+@pytest.fixture(autouse=True)
+def _no_real_browser(monkeypatch):
+    """Keep the obscura browser out of every test that does not ask for it.
+
+    `toolbox.web.fetch` falls back to obscura when a plain request is refused.
+    On a machine where obscura is installed, a test that makes the plain
+    request fail on purpose would otherwise launch a real browser and reach
+    the network. The obscura tests point this variable at a fake of their own.
+    """
+    monkeypatch.setenv("INTERPRETER_OBSCURA", "/nonexistent/obscura")
+
+
 @pytest.fixture
 def offline_interpreter(tmp_path):
     """An OpenInterpreter that never talks to a provider or telemetry."""
