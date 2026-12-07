@@ -70,9 +70,14 @@ class JupyterLanguage(PythonStateMixin, BaseLanguage):
         self.km.start_kernel(env=kernel_env(self.interpreter))
         self.kc = self.km.client()
         self.kc.start_channels()
-        while not self.kc.is_alive():
-            time.sleep(0.1)
-        time.sleep(0.5)
+        # Wait until the kernel answers on its shell socket AND its iopub
+        # subscription is connected. The old wait was "heartbeat is alive, then
+        # half a second", which guarantees neither: on a busy machine the first
+        # execute_request went out before the kernel had bound its shell socket
+        # and was dropped, or its "idle" was published before our subscription
+        # joined and was lost. Either way the listener waited for a reply that
+        # was never coming, until the idle timeout two minutes later.
+        self.kc.wait_for_ready(timeout=_env_seconds("INTERPRETER_KERNEL_START_TIMEOUT", 60))
 
         self.listener_thread = None
         self.finish_flag = False

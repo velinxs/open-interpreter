@@ -257,3 +257,68 @@ def test_retiring_from_the_listener_thread_itself_does_not_deadlock():
     lang._retire_listener(timeout=0.01)
 
     assert lang._listener_generation == 1
+
+
+def test_a_new_kernel_is_confirmed_ready_before_anything_is_sent(monkeypatch):
+    """Construction waits for the kernel's own ready handshake, then runs setup code.
+
+    The old wait was "the heartbeat answers, then half a second". That does not
+    mean the shell socket is bound or that our iopub subscription has joined,
+    so under load the first request was dropped or its reply was published
+    before we were listening, and the session sat until the idle timeout.
+    """
+    order = []
+    client = mock.Mock()
+    client.wait_for_ready.side_effect = lambda timeout=None: order.append("ready")
+    manager = mock.Mock()
+    manager.client.return_value = client
+    monkeypatch.setattr(jupyter_language, "KernelManager", lambda **kwargs: manager)
+    monkeypatch.setattr(JupyterLanguage, "_configure_kernel", lambda self: order.append("setup"))
+
+    JupyterLanguage(SimpleNamespace(llm=SimpleNamespace(supports_vision=False)))
+
+    assert order == ["ready", "setup"]
+    client.is_alive.assert_not_called()
+
+
+@pytest.mark.timeout(150)
+def test_kernels_started_side_by_side_all_answer_promptly():
+    """Six real kernels started at once each run their first block within seconds.
+
+    This is the reproduction of the multi-minute stalls: with the heartbeat
+    wait, three parallel starts were fine and six hung for over two minutes.
+    Sub-agents start kernels in parallel, and so does a test suite.
+    """
+    count = 6
+    results = [None] * count
+    languages = [None] * count
+
+    def start(index):
+        began = time.monotonic()
+        interp = SimpleNamespace(
+            llm=SimpleNamespace(supports_vision=False),
+            verbose=False,
+            debug=False,
+            toolbox=SimpleNamespace(_has_imported_toolbox_api=False, import_toolbox_api=False),
+        )
+        languages[index] = JupyterLanguage(interp)
+        output = "".join(
+            str(chunk.get("content", ""))
+            for chunk in languages[index].run("print(6 * 7)")
+            if chunk.get("format") == "output"
+        )
+        results[index] = (time.monotonic() - began, "42" in output)
+
+    threads = [threading.Thread(target=start, args=(index,)) for index in range(count)]
+    try:
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=120)
+    finally:
+        for language in languages:
+            if language is not None:
+                language.terminate()
+
+    assert all(result is not None and result[1] for result in results), results
+    assert max(result[0] for result in results) < 60, results
