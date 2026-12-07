@@ -92,6 +92,20 @@ def _is_temporary_provider_error(error):
     return any(marker in error_message for marker in temporary_markers)
 
 
+# A provider that says "try again later" is retried without asking, because the
+# answer is usually yes. It used to be retried forever, every two seconds: a
+# session with nobody watching (a server, a sub-agent, a cron job) then never
+# ended and never reported anything, and a rate-limited key was hammered thirty
+# times a minute. After this many attempts the error is handled like any other:
+# the user is asked, or with nobody to ask it is raised.
+MAX_TEMPORARY_RETRIES = 6
+
+
+def _temporary_retry_delay(attempt):
+    """Seconds to wait before retry number `attempt` (1-based): 2, 4, 8, 16, then 30."""
+    return min(30, 2**attempt)
+
+
 def _temporary_error_signature(error):
     """
     Normalize temporary provider errors so repeated retries with the same
@@ -217,14 +231,16 @@ def respond(interpreter):
                         getattr(openai, "OpenAIError", Exception),
                     ),
                 ):
-                    is_temporary_error = _is_temporary_provider_error(e)
+                    is_temporary_error = (
+                        _is_temporary_provider_error(e) and temporary_provider_error_retries < MAX_TEMPORARY_RETRIES
+                    )
                     panel_border_style = "yellow" if is_temporary_error else "red"
                     panel_title = "Warning" if is_temporary_error else "Error"
                     temporary_error_signature = _temporary_error_signature(e) if is_temporary_error else None
                     if is_temporary_error and temporary_error_signature == last_temporary_provider_error_signature:
                         temporary_provider_error_retries += 1
                         _render_temporary_retry_status(temporary_provider_error_retries)
-                        time.sleep(2)
+                        time.sleep(_temporary_retry_delay(temporary_provider_error_retries))
                         continue
                     # Format with Rich Panel with red border for errors
                     # Check if this is an error with JSON structure that can be parsed
@@ -303,7 +319,7 @@ def respond(interpreter):
                         last_temporary_provider_error_signature = temporary_error_signature
                         temporary_provider_error_retries += 1
                         _render_temporary_retry_status(temporary_provider_error_retries)
-                        time.sleep(2)
+                        time.sleep(_temporary_retry_delay(temporary_provider_error_retries))
                         continue
 
                     # For non-temporary provider errors, offer manual retry.
@@ -319,7 +335,11 @@ def respond(interpreter):
                             ("y", "a", "n"),
                         )
                     except NoInteractiveInput:
-                        retry_choice = None  # nobody to ask: fall through and raise below
+                        # Nobody to ask (a server, a sub-agent, a pipe). The error
+                        # panel above went to a terminal no one is reading, so
+                        # returning here ended the turn as if it had succeeded and
+                        # the caller never learned the model was not reached.
+                        raise e from None
 
                     if retry_choice == "a":
                         always_retry_provider_errors = True
