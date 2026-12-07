@@ -201,3 +201,31 @@ def test_the_scanned_file_is_deleted_afterwards(interpreter, monkeypatch):
     file_name = seen["command"].split()[-1]
     directory = seen["command"].split()[1]
     assert not os.path.exists(os.path.join(directory, file_name))
+
+
+def test_an_apt_install_command_runs_in_the_shell_like_any_other(monkeypatch):
+    """`apt install …` is handed to bash, not intercepted by the terminal.
+
+    Terminal.run used to catch any bash block starting with `apt install`, run
+    apt itself outside the shell, install only the *last word* of the command
+    (so `apt install -y curl jq` installed `jq` and `apt install foo --dry-run`
+    tried to install `--dry-run`), and on failure block on a getpass() prompt
+    for the sudo password. None of that went through the approved command the
+    user saw, and a password prompt hangs any headless session.
+    """
+    from interpreter.core.terminal.terminal import Terminal
+
+    assert not hasattr(Terminal, "sudo_install")
+
+    seen = []
+    terminal = Terminal.__new__(Terminal)
+    terminal.interpreter = None
+    monkeypatch.setattr(
+        Terminal,
+        "_streaming_run",
+        lambda self, language, code, display=False: seen.append((language, code)) or iter(()),
+    )
+
+    list(terminal.run("bash", "apt install -y curl jq", stream=True))
+
+    assert seen == [("bash", "apt install -y curl jq")]

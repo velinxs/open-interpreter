@@ -1,9 +1,6 @@
 import atexit
-import getpass
-import json
 import os
 import platform
-import subprocess
 import time
 import weakref
 
@@ -89,27 +86,6 @@ class Terminal:
         self._active_languages = {}
         _LIVE_TERMINALS.add(self)
 
-    def sudo_install(self, package):
-        try:
-            # First, try to install without sudo
-            subprocess.run(["apt", "install", "-y", package], check=True)
-        except subprocess.CalledProcessError:
-            # If it fails, try with sudo
-            print(f"Installation of {package} requires sudo privileges.")
-            sudo_password = getpass.getpass("Enter sudo password: ")
-
-            try:
-                # Use sudo with password
-                subprocess.run(
-                    ["sudo", "-S", "apt", "install", "-y", package], input=sudo_password.encode(), check=True
-                )
-                print(f"Successfully installed {package}")
-            except subprocess.CalledProcessError as e:
-                print(f"Failed to install {package}. Error: {e}")
-                return False
-
-        return True
-
     def _build_import_toolbox_api_code(self):
         """
         Build the snippet that imports the Toolbox API into the kernel.
@@ -167,16 +143,6 @@ print("__TOOLBOX_API_IMPORTED__")
         return self._active_languages.get(language)
 
     def run(self, language, code, stream=False, display=False):
-        # Check if this is an apt install command
-        if language == "bash" and code.strip().startswith("apt install"):
-            package = code.split()[-1]
-            if self.sudo_install(package):
-                return [
-                    {"type": "console", "format": "output", "content": f"Package {package} installed successfully."}
-                ]
-            else:
-                return [{"type": "console", "format": "output", "content": f"Failed to install package {package}."}]
-
         if language == "python":
             if (
                 self.interpreter.toolbox.import_toolbox_api
