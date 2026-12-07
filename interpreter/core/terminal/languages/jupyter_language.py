@@ -328,7 +328,7 @@ ip.display_formatter.active_types = ['text/markdown', 'text/plain', 'image/png',
         try:
             try:
                 preprocessed_code = self.preprocess_code(code)
-            except:
+            except Exception:
                 # Any errors produced here are our fault.
                 # Also, for python, you don't need them! It's just for active_line and stuff. Just looks pretty.
                 preprocessed_code = code
@@ -349,7 +349,7 @@ ip.display_formatter.active_types = ['text/markdown', 'text/plain', 'image/png',
             self.finish_flag = True
             try:
                 self.km.interrupt_kernel()
-            except:
+            except Exception:
                 pass
             # Clear any remaining messages from the queue to prevent output sync issues
             while not message_queue.empty():
@@ -358,7 +358,7 @@ ip.display_formatter.active_types = ['text/markdown', 'text/plain', 'image/png',
                 except queue.Empty:
                     break
             yield {"type": "console", "format": "output", "content": "KeyboardInterrupt\n"}
-        except:
+        except Exception:
             content = traceback.format_exc()
             yield {"type": "console", "format": "output", "content": content}
 
@@ -551,7 +551,7 @@ ip.display_formatter.active_types = ['text/markdown', 'text/plain', 'image/png',
             # Split the last active line by "##" and grab the first element
             try:
                 active_line = int(last_active_line.split("##")[0])
-            except:
+            except Exception:
                 active_line = 0
             # Remove all ##active_line{number}##\n
             line = re.sub(r"##active_line\d+##\n", "", line)

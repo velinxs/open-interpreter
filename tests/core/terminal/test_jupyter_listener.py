@@ -322,3 +322,44 @@ def test_kernels_started_side_by_side_all_answer_promptly():
 
     assert all(result is not None and result[1] for result in results), results
     assert max(result[0] for result in results) < 60, results
+
+
+def test_a_test_timeout_or_exit_is_not_turned_into_console_output(monkeypatch):
+    """Only ordinary errors become output; a BaseException leaves run() as itself.
+
+    run() ended in a bare `except:`, which also caught SystemExit and the
+    exception pytest-timeout raises. A hung kernel therefore never failed a
+    test: the timeout fired, became a traceback in the "output", and the test
+    carried on and passed several minutes late.
+    """
+
+    class Stop(BaseException):
+        pass
+
+    lang = _language()
+    lang.imported_modules = set()
+    monkeypatch.setattr(JupyterLanguage, "preprocess_code", lambda self, code: code)
+
+    def _boom(self, code, message_queue):
+        raise Stop()
+
+    monkeypatch.setattr(JupyterLanguage, "_execute_code", _boom)
+
+    with pytest.raises(Stop):
+        list(lang.run("print(1)"))
+
+
+def test_an_ordinary_error_while_running_is_still_reported_as_output(monkeypatch):
+    """The narrowing did not change the normal case: a failure inside run() is shown."""
+    lang = _language()
+    lang.imported_modules = set()
+    monkeypatch.setattr(JupyterLanguage, "preprocess_code", lambda self, code: code)
+
+    def _boom(self, code, message_queue):
+        raise RuntimeError("kernel went away")
+
+    monkeypatch.setattr(JupyterLanguage, "_execute_code", _boom)
+
+    chunks = list(lang.run("print(1)"))
+
+    assert any("kernel went away" in str(chunk.get("content")) for chunk in chunks)
