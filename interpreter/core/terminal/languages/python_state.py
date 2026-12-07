@@ -19,6 +19,17 @@ FINGERPRINT_MARKER = "##oi_fp##"
 # The kernel fingerprints at most 50 functions and 50 scalars per run. The work
 # is a getsource + ast.parse per function, measured at ~0.1 ms for fifty of
 # them; the cap mostly bounds the marker's size on the wire (~6.6 KB at 50+50).
+#
+# The visible Variables and Functions lists show at most this many names each.
+# They were unbounded, so an exploratory session's state line grew with every
+# scratch variable and was re-sent whole.
+STATE_NAME_LIMIT = 30
+
+# The state line is repeated after this many Python calls even if nothing
+# changed, so a conversation whose older turns were trimmed away still has a
+# recent one to read.
+STATE_REPEAT_EVERY = 8
+
 STATE_CODE = """
 import types as __oi_types
 import os as __oi_os
@@ -39,13 +50,21 @@ for __oi_k, __oi_v in __oi_globals.items():
     else:
         __oi_vars.append(__oi_k)
 
+def __oi_some(__oi_names, __oi_limit=__OI_NAME_LIMIT__):
+    # Newest last, and the newest are the ones still in use, so keep the tail.
+    __oi_extra = len(__oi_names) - __oi_limit
+    if __oi_extra <= 0:
+        return ', '.join(__oi_names)
+    return f"({__oi_extra} earlier) " + ', '.join(__oi_names[-__oi_limit:])
+
 __oi_parts = [f"CWD: {__oi_cwd}"]
 if __oi_mods:
+    # Never capped: the client reads this list to know which imports are live.
     __oi_parts.append(f"Already imported: {', '.join(__oi_mods)}")
 if __oi_vars:
-    __oi_parts.append(f"Variables: {', '.join(__oi_vars)}")
+    __oi_parts.append(f"Variables: {__oi_some(__oi_vars)}")
 if __oi_funcs:
-    __oi_parts.append(f"Functions/Classes: {', '.join(__oi_funcs)}")
+    __oi_parts.append(f"Functions/Classes: {__oi_some(__oi_funcs)}")
 
 # Fingerprint the top-level user definitions so the client can drop a
 # re-definition identical to the one already bound here. Functions and classes
@@ -99,7 +118,7 @@ if __oi_fp_parts:
 
 __oi_res = f"\\n[Python REPL State: {' | '.join(__oi_parts)}]"
 print(__oi_res)
-""".replace("__OI_FINGERPRINT_MARKER__", FINGERPRINT_MARKER)
+""".replace("__OI_FINGERPRINT_MARKER__", FINGERPRINT_MARKER).replace("__OI_NAME_LIMIT__", str(STATE_NAME_LIMIT))
 
 
 class PythonStateMixin:
@@ -113,6 +132,20 @@ class PythonStateMixin:
     variable_fingerprints = {}
 
     _STATE_MODULES_RE = re.compile(r"Already imported:\s*([^|\]]*)")
+
+    # What the model was last shown, and how many calls ago.
+    _last_state_shown = None
+    _calls_since_state_shown = 0
+
+    def _forget_kernel_state(self):
+        """Drop everything remembered about the namespace: the kernel is new and empty."""
+        self.imported_modules = set()
+        self.function_fingerprints = {}
+        self.variable_fingerprints = {}
+        # So the first call on the new kernel shows its (empty) state, instead
+        # of the model going on believing the old variables exist.
+        self._last_state_shown = None
+        self._calls_since_state_shown = 0
 
     def _get_active_state(self):
         message_queue = queue.Queue()
@@ -133,8 +166,21 @@ class PythonStateMixin:
             return
         text = "".join(str(chunk.get("content") or "") for chunk in chunks)
         text = self._absorb_fingerprints(text)
-        if text.strip():
-            yield {**chunks[0], "content": text}
+        if not text.strip():
+            return
+        # The client's own bookkeeping reads the line on every call, shown or not.
+        self._maybe_update_imported_modules({"content": text})
+
+        # The model is shown it only when it says something new. It used to be
+        # appended after every Python call, identical or not, and each copy
+        # stays in history: thirty calls that only printed things left thirty
+        # copies of the same line in every later request.
+        self._calls_since_state_shown += 1
+        if text.strip() == self._last_state_shown and self._calls_since_state_shown < STATE_REPEAT_EVERY:
+            return
+        self._last_state_shown = text.strip()
+        self._calls_since_state_shown = 0
+        yield {**chunks[0], "content": text}
 
     def _absorb_fingerprints(self, text):
         """Record every ``##oi_fp##`` line in ``text`` and return the rest of it.

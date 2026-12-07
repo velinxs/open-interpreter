@@ -261,9 +261,7 @@ ip.display_formatter.active_types = ['text/markdown', 'text/plain', 'image/png',
             # defined any more and the toolbox injection has to run
             # again. Keeping a fingerprint here would strip the re-definition
             # the model has to send to get its helper back.
-            self.imported_modules = set()
-            self.function_fingerprints = {}
-            self.variable_fingerprints = {}
+            self._forget_kernel_state()
             toolbox = getattr(self.interpreter, "toolbox", None)
             if toolbox is not None:
                 toolbox._has_imported_toolbox_api = False
