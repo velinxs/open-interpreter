@@ -433,7 +433,10 @@ Continuing...
             params["api_version"] = self.api_version
         if self.max_tokens:
             params["max_tokens"] = self.max_tokens
-        if self.temperature:
+        # `is not None`, not truthiness: the default is 0, and a falsy check
+        # meant the default was never sent, so every session that asked for
+        # deterministic output ran at the provider's own default instead.
+        if self.temperature is not None:
             params["temperature"] = self.temperature
 
         # Ollama sizes its KV cache from `num_ctx`, which Open Interpreter never

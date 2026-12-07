@@ -21,3 +21,28 @@ def test_fake_llm_runs_code_and_records_requests(offline_interpreter):
     assert messages[-1]["content"] == "The answer is 42."
     assert len(fake.calls) == 2
     assert fake.calls[0]["messages"][0]["role"] == "system"
+
+
+def test_a_temperature_of_zero_is_sent_not_dropped(offline_interpreter):
+    """`temperature = 0`, the default, reaches the provider as 0.
+
+    The request builder tested the value for truthiness, so 0 was treated as
+    "not set" and never sent. Every session that asked for deterministic output
+    ran at whatever the provider's default was, usually 1.
+    """
+    fake = offline_interpreter.script(["Hello."])
+    offline_interpreter.llm.temperature = 0
+
+    offline_interpreter.chat("hi", display=False)
+
+    assert fake.calls[0]["temperature"] == 0
+
+
+def test_an_unset_temperature_leaves_the_choice_to_the_provider(offline_interpreter):
+    """`temperature = None` sends no temperature at all, for models that reject the parameter."""
+    fake = offline_interpreter.script(["Hello."])
+    offline_interpreter.llm.temperature = None
+
+    offline_interpreter.chat("hi", display=False)
+
+    assert "temperature" not in fake.calls[0]
