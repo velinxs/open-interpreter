@@ -479,3 +479,21 @@ def test_server_mode_skips_the_api_key_prompt(cli, monkeypatch):
 
     assert started == [True]
     assert cli.validated == 0
+
+
+def test_os_mode_is_a_profile_in_the_normal_loop_not_a_second_program(cli):
+    """`--os` loads the desktop-control profile and runs the ordinary session.
+
+    It used to be intercepted before argument parsing and handed to
+    `interpreter/computer_use/`, a separate loop that only spoke to Anthropic,
+    ignored profiles and approval settings, and shared no code with the rest.
+    Desktop control is the toolbox's mouse, keyboard and display, driven by any
+    model through the same loop as everything else, so the flag has to arrive
+    here like any other.
+    """
+    import importlib.util
+
+    cli("--os")
+
+    assert cli.profile_loaded == "os.py"
+    assert importlib.util.find_spec("interpreter.computer_use") is None

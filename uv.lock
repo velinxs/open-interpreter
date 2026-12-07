@@ -149,25 +149,6 @@ wheels = [
 ]
 
 [[package]]
-name = "anthropic"
-version = "0.37.1"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "anyio" },
-    { name = "distro" },
-    { name = "httpx" },
-    { name = "jiter" },
-    { name = "pydantic" },
-    { name = "sniffio" },
-    { name = "tokenizers" },
-    { name = "typing-extensions" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/bb/7c/4b4cc70a82b18ecbd69b13c4707281850bd9575b6c1fc74b06df231b17ca/anthropic-0.37.1.tar.gz", hash = "sha256:99f688265795daa7ba9256ee68eaf2f05d53cd99d7417f4a0c2dc292c106d00a", size = 931431, upload-time = "2024-10-22T19:15:04.247Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/4e/40/bbb252b77f7a0345aa8c759bab8280d97eab5a9acf4df49fa2251f4a3a58/anthropic-0.37.1-py3-none-any.whl", hash = "sha256:8f550f88906823752e2abf99fbe491fbc8d40bce4cb26b9663abdf7be990d721", size = 945950, upload-time = "2024-10-22T19:15:01.802Z" },
-]
-
-[[package]]
 name = "anyio"
 version = "4.15.1"
 source = { registry = "https://pypi.org/simple" }
@@ -2456,7 +2437,6 @@ name = "open-interpreter"
 version = "0.4.3+rework"
 source = { editable = "." }
 dependencies = [
-    { name = "anthropic" },
     { name = "babel" },
     { name = "bc-detect-secrets" },
     { name = "chardet" },
@@ -2534,7 +2514,6 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "anthropic", specifier = ">=0.37.1,<0.38.0" },
     { name = "babel", specifier = ">=2.12,<3.0" },
     { name = "bc-detect-secrets", specifier = ">=1.5,<2.0" },
     { name = "chardet", specifier = ">=5.0,<6.0" },
