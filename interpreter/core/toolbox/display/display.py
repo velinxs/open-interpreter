@@ -46,7 +46,6 @@ class Display:
         # set width and height to None initially to prevent pyautogui from importing until it's needed
         self._width = None
         self._height = None
-        self._hashes = {}
 
     # We use properties here so that this code only executes when height/width are accessed for the first time
     @property
@@ -253,26 +252,16 @@ class Display:
             # mouse.move reports rather than clicking somewhere arbitrary.
             return [coordinates] if coordinates else []
 
-        # No model that can look at the screen. The old fallback embedded OCR
-        # candidates with sentence-transformers, which means several gigabytes
-        # and a macOS-only screenshot helper, so it stays opt-in rather than
-        # being the thing that happens when vision is off.
-        if self.toolbox.debug:
-            print("DEBUG MODE ON")
-            print("NUM HASHES:", len(self._hashes))
-        if len(self._hashes) > 5000:
-            self._hashes = dict(list(self._hashes.items())[-5000:])
-        try:
-            from .point.point import point
-
-            return point(description, screenshot, self.toolbox.debug, self._hashes)
-        except ImportError as error:
-            raise GroundingUnavailable(
-                f"Cannot locate '{description}': this session's model has no vision, "
-                f"and the offline locator is not installed ({error}). Either use a "
-                f"model that can see screenshots (set llm.supports_vision), or pass "
-                f"explicit coordinates to toolbox.mouse.move(x=, y=)."
-            ) from error
+        # No model that can look at the screen. There used to be an offline
+        # fallback here (OCR candidates embedded with sentence-transformers and
+        # CLIP): several gigabytes of models, a macOS-only screenshot helper,
+        # and an import that failed as shipped. Saying so is more useful than
+        # pretending to try.
+        raise GroundingUnavailable(
+            f"Cannot locate '{description}': this session's model has no vision. Use a model that can "
+            'see screenshots (set llm.supports_vision), put the words in quotes to find on-screen text '
+            '(`toolbox.display.find(\'"Save"\')`), or pass coordinates to toolbox.mouse.move(x=, y=).'
+        )
 
     def find_text(self, text, screenshot=None):
         """

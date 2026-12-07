@@ -1,23 +1,17 @@
 import inspect
 import json
-import platform
 import re
 
 from .actions.actions import Actions
 from .ai.ai import Ai
 from .ai2 import Ai2
 from .browser.browser import Browser
-from .calendar.calendar import Calendar
 from .clipboard.clipboard import Clipboard
-from .contacts.contacts import Contacts
 from .display.display import Display
-from .docs.docs import Docs
 from .files.files import Files
 from .keyboard.keyboard import Keyboard
-from .mail.mail import Mail
 from .mouse.mouse import Mouse
 from .os.os import Os
-from .sms.sms import SMS
 from .vision.vision import Vision
 from .web.web import Web
 
@@ -34,15 +28,10 @@ class Toolbox:
         self.keyboard = Keyboard(self)
         self.display = Display(self)
         self.clipboard = Clipboard(self)
-        self.mail = Mail(self)
-        self.sms = SMS(self)
-        self.calendar = Calendar(self)
-        self.contacts = Contacts(self)
         self.browser = Browser(self)
         self.os = Os(self)
         self.web = Web(self)
         self.vision = Vision(self)
-        self.docs = Docs(self)
         self.ai = Ai(self)
         self._ai2 = None
         self.files = Files(self)
@@ -91,8 +80,6 @@ class Toolbox:
             catalogue = "\n".join(self._get_all_toolbox_tool_names())
 
         notes = []
-        if platform.system() != "Darwin":
-            notes.append("`toolbox.mail`, `toolbox.sms`, `toolbox.calendar` and `toolbox.contacts` are macOS-only.")
         if getattr(self.interpreter.llm, "supports_vision", None) is False:
             notes.append(
                 "The `view_image` tool is unavailable on this non-vision model; "
@@ -165,14 +152,11 @@ those, the return shape and examples. Never guess a signature or a return format
             self.os,
             self.web,
             self.vision,
-            self.docs,
             self.ai,
             self.ai2,
             self.files,
             self.actions,
         ]
-        if platform.system() == "Darwin":
-            tools = tools[:4] + [self.mail, self.sms, self.calendar, self.contacts] + tools[4:]
         return tools
 
     def _get_all_toolbox_tool_names(self):

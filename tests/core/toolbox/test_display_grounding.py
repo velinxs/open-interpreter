@@ -115,9 +115,8 @@ def test_without_vision_it_says_so_instead_of_uploading(monkeypatch):
     )
     display = Display(_toolbox(supports_vision=False))
 
-    with pytest.raises((GroundingUnavailable, ImportError, Exception)) as error:
+    with pytest.raises(GroundingUnavailable, match="has no vision"):
         display.find("the Delete button", screenshot=Image.new("RGB", (800, 500)))
-    assert "requests" not in str(type(error.value)).lower()
 
 
 def test_the_display_module_no_longer_posts_anything():

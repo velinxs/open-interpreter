@@ -1,4 +1,3 @@
-import platform
 import unittest
 from unittest import mock
 
@@ -13,11 +12,9 @@ class TestToolbox(unittest.TestCase):
         # Act
         tools_list = self.toolbox._get_all_toolbox_tools_list()
 
-        # Assert: 13 core tools; macOS inserts mail, sms, calendar, contacts after clipboard (+4).
-        if platform.system() == "Darwin":
-            self.assertEqual(len(tools_list), 17)
-        else:
-            self.assertEqual(len(tools_list), 13)
+        # Assert: the same 12 tools on every platform. The four AppleScript
+        # modules (mail, sms, calendar, contacts) and `docs` are gone.
+        self.assertEqual(len(tools_list), 12)
 
     def test_get_all_toolbox_tools_signature_and_description(self):
         # Act
