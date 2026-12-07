@@ -7,6 +7,7 @@ from .actions.actions import Actions
 from .ai.ai import Ai
 from .ai2 import Ai2
 from .browser.browser import Browser
+from .browser.captcha import api_key as captcha_api_key
 from .clipboard.clipboard import Clipboard
 from .display.display import Display
 from .files.files import Files
@@ -285,6 +286,10 @@ those, the return shape and examples. Never guess a signature or a return format
     @classmethod
     def _is_hidden_from_listing(cls, qualified_name, docstring):
         """Advertising a method the model must not call costs a turn and tokens."""
+        if qualified_name == "browser.solve_captcha" and not captcha_api_key():
+            # Paid, third-party, and useless without a key: not offered unless
+            # the operator configured one.
+            return True
         if qualified_name in cls._LISTING_EXCLUDED:
             return True
         first_line = (docstring or "").strip()

@@ -339,6 +339,15 @@ class Browser:
             return f"typed and submitted; now at {self._where()}"
         return "typed"
 
+    def solve_captcha(self):
+        """Solve the reCAPTCHA or Turnstile on the current page through 2captcha (a paid service), then submit the form yourself."""
+        from .captcha import CaptchaError, solve_on_page
+
+        try:
+            return solve_on_page(self)
+        except CaptchaError as error:
+            raise BrowserError(str(error)) from error
+
     def screenshot(self, path=None):
         """Save a PNG of the page and return its path (pass it to view_image to look at it)."""
         try:
