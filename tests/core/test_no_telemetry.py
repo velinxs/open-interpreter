@@ -70,26 +70,23 @@ def test_the_interpreter_has_no_telemetry_switches():
         oi.toolbox.terminate()
 
 
-def test_contribution_still_requires_an_explicit_opt_in():
-    """The one remaining upload path must stay off unless asked for.
+def test_nothing_can_upload_a_conversation():
+    """There is no setting, module or flag left that sends a conversation anywhere.
 
-    `contribute_conversation` uploads whole conversations to a third party, so
-    it is the setting that matters most now that telemetry is gone. It defaults
-    to off, and `will_contribute` must also respect offline mode and the
-    conversation-history switch.
+    `contribute_conversation` used to POST whole conversations to
+    api.openinterpreter.com, a domain that now belongs to an unrelated product.
+    An opt-in to a destination nobody here controls is not a feature, so the
+    code is gone rather than switched off; this fails if it grows back.
     """
+    import importlib.util
+
     oi = OpenInterpreter()
     try:
-        assert oi.contribute_conversation is False
-        assert oi.will_contribute is False
-
-        oi.contribute_conversation = True
-        assert oi.will_contribute is True, "an explicit opt-in should be honoured"
-
-        oi.offline = True
-        assert oi.will_contribute is False, "offline must override the opt-in"
+        assert not hasattr(oi, "contribute_conversation")
+        assert not hasattr(oi, "will_contribute")
     finally:
         oi.toolbox.terminate()
+    assert importlib.util.find_spec("interpreter.terminal_interface.contributing_conversations") is None
 
 
 @pytest.mark.parametrize("flag", ["disable_telemetry", "anonymized_telemetry"])

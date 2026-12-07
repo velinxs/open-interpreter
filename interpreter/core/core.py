@@ -95,7 +95,6 @@ class OpenInterpreter:
         sync_computer=False,
         import_computer_api=False,
         multi_line=True,
-        contribute_conversation=False,
         plain_text_display=False,
     ):
         # State
@@ -141,7 +140,6 @@ class OpenInterpreter:
         self.shrink_images = shrink_images
         self.in_terminal_interface = in_terminal_interface
         self.multi_line = multi_line
-        self.contribute_conversation = contribute_conversation
         self.plain_text_display = plain_text_display
         self.highlight_active_line = True  # additional setting to toggle active line highlighting. Defaults to True
 
@@ -224,11 +222,6 @@ class OpenInterpreter:
             self._auto_run_mode = normalize_auto_run_mode(value)
         else:
             self._auto_run_mode = normalize_auto_run_mode(value)
-
-    @property
-    def will_contribute(self):
-        overrides = self.offline or not self.conversation_history
-        return self.contribute_conversation and not overrides
 
     def chat(self, message=None, display=True, stream=False, blocking=True):
         try:

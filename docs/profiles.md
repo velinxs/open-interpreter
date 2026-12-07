@@ -233,7 +233,6 @@ These are attributes of `OpenInterpreter` (`interpreter/core/core.py`).
 | `speak_messages` | bool | `False` | macOS only, experimental: reads replies aloud via `say`. |
 | `os` | bool | `False` | OS-control mode. |
 | `sync_computer` | bool | `False` | Keep the Python kernel's `computer` object in sync with the host object. |
-| `contribute_conversation` | bool | `False` | Offer the conversation as open training data. |
 | `conversation_history` | bool | `True` | Persist each conversation as JSON. |
 | `conversation_history_path` | str | `<config>/conversations` | Where those JSON files go. |
 | `conversation_filename` | str \| None | `None` | Force a filename instead of deriving one. |

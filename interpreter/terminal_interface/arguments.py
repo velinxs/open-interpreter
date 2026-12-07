@@ -305,15 +305,6 @@ def build_arguments(interpreter):
             "type": bool,
         },
         {
-            "name": "contribute_conversation",
-            "help_text": "let Open Interpreter use the current conversation to train an Open-Source LLM",
-            "type": bool,
-            "attribute": {
-                "object": interpreter,
-                "attr_name": "contribute_conversation",
-            },
-        },
-        {
             "name": "plain",
             "nickname": "pl",
             "help_text": "set output to plain text",

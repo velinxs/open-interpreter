@@ -526,45 +526,6 @@ def test_a_non_interactive_terminal_refuses_to_guess_at_migration(interpreter, m
 # --- writing back -----------------------------------------------------------
 
 
-def test_write_key_to_profile_inserts_above_the_version_line(_isolate_profile_dir):
-    """A new key is written before the trailing `version:` line, which stays last.
-
-    The version line is what tells the loader the file is current. Appending
-    after it is harmless for YAML but the insertion point is what keeps the
-    file readable, and losing the version line would re-trigger the migration
-    prompt.
-    """
-    path = _isolate_profile_dir / "default.yaml"
-    path.write_text("llm:\n  model: gpt-4.1\n\nversion: 0.2.5  # Profile version (do not modify)\n")
-
-    profiles.write_key_to_profile("contribute_conversation", True)
-
-    text = path.read_text()
-    assert "contribute_conversation: True" in text
-    assert text.index("contribute_conversation") < text.index("version:")
-
-
-def test_write_key_to_profile_does_not_duplicate_an_existing_key(_isolate_profile_dir):
-    """Writing the same key twice leaves one copy.
-
-    A duplicated YAML key silently wins or loses depending on order, and the
-    file grows a line every time the user answers the contribution prompt.
-    """
-    path = _isolate_profile_dir / "default.yaml"
-    path.write_text("contribute_conversation: True\n\nversion: 0.2.5\n")
-    profiles.write_key_to_profile("contribute_conversation", True)
-    assert path.read_text().count("contribute_conversation") == 1
-
-
-def test_write_key_to_profile_is_silent_when_there_is_no_profile(_isolate_profile_dir):
-    """A missing default.yaml is not an error worth crashing the session over.
-
-    This is called from the contribution prompt on exit; raising there would
-    replace a clean quit with a traceback.
-    """
-    profiles.write_key_to_profile("contribute_conversation", True)
-
-
 def test_reset_profile_rejects_a_name_that_is_not_a_bundled_profile():
     """`--reset_profile made_up.yaml` fails instead of doing nothing.
 

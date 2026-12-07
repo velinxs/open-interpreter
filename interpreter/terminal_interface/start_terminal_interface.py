@@ -150,10 +150,6 @@ Use """ to write multi-line messages.
     # Deferred: these import litellm (directly or transitively). Placed after all
     # quick-exit flags so --help / --version / --profiles etc. never load them.
     from interpreter.core.utils.prompt_choice import prompt_choice
-    from interpreter.terminal_interface.contributing_conversations import (
-        contribute_conversation_launch_logic,
-        contribute_conversations,
-    )
 
     from .conversation_navigator import conversation_navigator
     from .validate_llm_settings import validate_llm_settings
@@ -302,8 +298,6 @@ Use """ to write multi-line messages.
 
     interpreter.in_terminal_interface = True
 
-    contribute_conversation_launch_logic(interpreter)
-
     # Standard in mode
     if args.stdin:
         stdin_input = input()
@@ -376,22 +370,9 @@ def main():
         traceback.print_exc()
         raise SystemExit(1)
     except KeyboardInterrupt:
-        try:
-            from interpreter.terminal_interface.contributing_conversations import contribute_conversations
-
-            interpreter.terminal.terminate()
-
-            # The end-of-session survey ("Was Open Interpreter helpful?" then
-            # "would you like to send us this chat?") was gated on
-            # disable_telemetry, so it ran by default. It went out with
-            # telemetry: it asked, unprompted, to upload the conversation to a
-            # third party. Contribution is still available, but only to someone
-            # who asked for it by setting contribute_conversation.
-            if interpreter.contribute_conversation and interpreter.messages != []:
-                conversation_id = getattr(interpreter, "conversation_id", None)
-                contribute_conversations([interpreter.messages], None, conversation_id)
-
-        except KeyboardInterrupt:
-            pass
+        # Ctrl-C at the prompt is a normal way to leave. Nothing is uploaded or
+        # asked on the way out: the end-of-session survey and the conversation
+        # upload that used to live here both sent chats to a third party.
+        pass
     finally:
         interpreter.terminal.terminate()

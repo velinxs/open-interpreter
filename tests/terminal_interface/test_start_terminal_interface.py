@@ -13,7 +13,6 @@ from types import SimpleNamespace
 
 import pytest
 
-import interpreter.terminal_interface.contributing_conversations as contributing
 import interpreter.terminal_interface.conversation_navigator as navigator
 import interpreter.terminal_interface.start_terminal_interface as sti
 import interpreter.terminal_interface.validate_llm_settings as validate_module
@@ -73,7 +72,6 @@ def cli(monkeypatch, tmp_path):
     monkeypatch.setattr(sti, "reset_profile", lambda p=None: run.reset_profiles.append(p))
     monkeypatch.setattr(sti.time, "sleep", lambda *_: None)
     monkeypatch.setattr(validate_module, "validate_llm_settings", _count("validated"))
-    monkeypatch.setattr(contributing, "contribute_conversation_launch_logic", lambda interp: None)
     monkeypatch.setattr(navigator, "conversation_navigator", _count("navigated"))
     monkeypatch.delenv("DISABLE_TELEMETRY", raising=False)
     # --stdin calls input(); pytest's capture makes a real read an OSError.

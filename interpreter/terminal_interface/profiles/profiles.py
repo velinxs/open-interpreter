@@ -551,29 +551,3 @@ def get_default_profile(specific_default_profile):
                 return json.load(file)
             else:
                 return yaml.safe_load(file)
-
-
-def write_key_to_profile(key, value):
-    try:
-        with open(user_default_profile_path) as file:
-            lines = file.readlines()
-
-        version_line_index = None
-        new_lines = []
-        for index, line in enumerate(lines):
-            if line.strip().startswith("version:"):
-                version_line_index = index
-                break
-            new_lines.append(line)
-
-        # Insert the new key-value pair before the version line
-        if version_line_index is not None:
-            if f"{key}: {value}\n" not in new_lines:
-                new_lines.append(f"{key}: {value}\n\n")  # Adding a newline for separation
-            # Append the version line and all subsequent lines
-            new_lines.extend(lines[version_line_index:])
-
-        with open(user_default_profile_path, "w") as file:
-            file.writelines(new_lines)
-    except Exception:
-        pass  # Fail silently
