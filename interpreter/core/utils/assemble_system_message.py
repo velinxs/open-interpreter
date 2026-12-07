@@ -1,5 +1,4 @@
 from ..default_system_message import system_information
-from ..render_message import render_message
 
 
 def assemble_system_message(interpreter):
@@ -25,4 +24,9 @@ def assemble_system_message(interpreter):
     # working directory costs the cache only these few lines.
     system_message += "\n\n" + system_information(interpreter)
 
-    return render_message(interpreter, system_message)
+    # Returned as written. This text used to be passed through a templater that
+    # executed anything between `{{` and `}}` as Python in the kernel, with no
+    # approval. The system message, the custom instructions and (in server mode)
+    # the client's own system prompt all flow in here, so a client could run
+    # code just by sending a system message.
+    return system_message.strip()

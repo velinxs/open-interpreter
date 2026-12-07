@@ -204,3 +204,22 @@ def test_a_deleted_working_directory_does_not_crash_the_prompt(offline_interpret
         pass  # some platforms refuse to remove the directory you are standing in
     finally:
         os.chdir(cwd)
+
+
+def test_text_in_the_system_prompt_is_never_executed(offline_interpreter, tmp_path):
+    """`{{ ... }}` in the prompt is text, not Python to run.
+
+    The assembled prompt used to be passed through a templater that executed
+    anything between double braces in the kernel, unapproved. Custom
+    instructions and a server client's own system prompt both flow into that
+    text, so sending a system message was enough to run code on the host.
+    """
+    marker = tmp_path / "ran"
+    payload = "{{open(" + repr(str(marker)) + ", 'w').write('x')}}"
+    offline_interpreter.custom_instructions = "Be brief. " + payload
+    offline_interpreter._server_request_system = "client says " + payload
+
+    prompt = assemble_system_message(offline_interpreter)
+
+    assert not marker.exists()
+    assert prompt.count(payload) == 2

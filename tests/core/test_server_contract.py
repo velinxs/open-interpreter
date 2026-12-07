@@ -260,6 +260,30 @@ def test_settings_refuses_to_change_the_approval_policy(server):
     assert ai.auto_run is False
 
 
+def test_settings_refuses_the_private_names_behind_the_approval_policy(server):
+    """The underscore attributes that hold the policy are as protected as its public names.
+
+    `auto_run_mode` is a property over `_auto_run_mode`, and "allow this from
+    now on" lives in `_session_allowlist_rules`. Both exist as attributes, so a
+    check that only refused the public names let a client write the private
+    ones and switch approval off, or allowlist any command, over HTTP.
+    """
+    ai, client = server
+    ai.auto_run_mode = "prompt"
+
+    payloads = (
+        {"_auto_run_mode": "all"},
+        {"_session_allowlist_rules": [{"language": "bash", "match": "regex", "pattern": "."}]},
+        {"llm": {"_model": "x"}},
+    )
+    for payload in payloads:
+        r = client.post("/settings", json=payload)
+        assert r.status_code == 403, (payload, r.status_code, r.text)
+
+    assert ai.auto_run_mode == "prompt"
+    assert ai._session_allowlist_rules == []
+
+
 def test_settings_still_applies_ordinary_settings(server):
     """Everything that does not govern execution is still settable."""
     ai, client = server

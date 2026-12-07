@@ -52,6 +52,18 @@ except ImportError:
 # operator picks these when starting the server (a profile, -y, --auto_run_mode);
 # a client on the far end of the API does not get to change them, or the approval
 # prompt it is meant to answer becomes advisory.
+def _is_private(name):
+    """Whether a settings key names internal state rather than a setting.
+
+    PROTECTED_SETTINGS lists the public names, but the approval mode is stored
+    as `_auto_run_mode` and the session's allow rules as
+    `_session_allowlist_rules`. Those exist as attributes, so the endpoint's
+    "does this attribute exist" check let a client set them directly and turn
+    the approval prompt off from the far end of the API.
+    """
+    return not isinstance(name, str) or name.startswith("_")
+
+
 PROTECTED_SETTINGS = frozenset(
     {
         "auto_run",
@@ -397,7 +409,7 @@ def create_router(async_interpreter):
     @router.post("/settings")
     async def set_settings(payload: dict[str, Any]):
         for key, value in payload.items():
-            if key in PROTECTED_SETTINGS:
+            if key in PROTECTED_SETTINGS or _is_private(key):
                 return _error(
                     403, f"The setting {key} is not modifiable through the server due to security constraints."
                 )
@@ -407,6 +419,12 @@ def create_router(async_interpreter):
                     return _error(404, f"Setting {key} not found")
                 section = getattr(async_interpreter, key)
                 for sub_key, sub_value in value.items():
+                    if _is_private(sub_key):
+                        return _error(
+                            403,
+                            f"The setting {key}.{sub_key} is not modifiable through the server "
+                            "due to security constraints.",
+                        )
                     if not hasattr(section, sub_key):
                         return _error(404, f"Sub-setting {sub_key} not found in {key}")
                     setattr(section, sub_key, sub_value)
