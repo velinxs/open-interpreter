@@ -22,7 +22,6 @@ from .arguments import (
     set_attributes,
 )
 from .profiles.profiles import open_storage_dir, profile, reset_profile
-from .utils.check_for_update import check_for_update
 
 
 def start_terminal_interface(interpreter):
@@ -243,17 +242,6 @@ Use """ to write multi-line messages.
             interpreter.llm.supports_functions = True
 
     ### Check for update
-
-    try:
-        if not interpreter.offline and not args.stdin:
-            # This message should actually be pushed into the utility
-            if check_for_update():
-                interpreter.display_message(
-                    "> **A new version of Open Interpreter is available.**\n>Please run: `pip install --upgrade open-interpreter`\n\n---"
-                )
-    except:
-        # Doesn't matter
-        pass
 
     if interpreter.llm.api_base:
         if (

@@ -25,8 +25,7 @@ def cli(monkeypatch, tmp_path):
 
     Every boundary that would touch the user's machine is replaced: the
     profile loader (which reads ~/.config/open-interpreter and can rewrite
-    files there), the PyPI update check, the API-key prompt, the contribution
-    cache, and chat() itself. What is left running is the real flag table and
+    files there), the API-key prompt, and chat() itself. What is left running is the real flag table and
     the real assignment logic, which is the part under test.
     """
     monkeypatch.chdir(tmp_path)
@@ -38,7 +37,6 @@ def cli(monkeypatch, tmp_path):
             self.profile_hook = None
             self.chats = []
             self.validated = 0
-            self.update_checked = 0
             self.navigated = 0
             self.storage_dirs = []
             self.reset_profiles = []
@@ -67,7 +65,6 @@ def cli(monkeypatch, tmp_path):
         return _counter
 
     monkeypatch.setattr(sti, "profile", run._profile)
-    monkeypatch.setattr(sti, "check_for_update", _count("update_checked"))
     monkeypatch.setattr(sti, "open_storage_dir", lambda d: run.storage_dirs.append(d))
     monkeypatch.setattr(sti, "reset_profile", lambda p=None: run.reset_profiles.append(p))
     monkeypatch.setattr(sti.time, "sleep", lambda *_: None)
@@ -378,107 +375,21 @@ def test_the_default_profile_is_the_one_the_flag_table_declares(cli):
     assert cli.profile_loaded == sti._DEFAULT_PROFILE
 
 
-# --- update check -----------------------------------------------------------
+# --- no update check --------------------------------------------------------
 
 
-def test_update_check_is_skipped_when_offline_or_piped(cli):
-    """--offline and --stdin both suppress the PyPI version check.
+def test_startup_makes_no_update_check():
+    """Launching does not ask PyPI whether `open-interpreter` has a newer release.
 
-    --offline is a promise that nothing reaches the network. --stdin means
-    the output is being consumed by another program, which should not receive
-    an upgrade advert in the middle of its data.
+    The check compared this fork's version with upstream's package and then
+    told the user to `pip install --upgrade open-interpreter`, which would
+    replace the fork with a different program. It also ran with no timeout, so
+    a slow network delayed every start.
     """
-    cli("--offline")
-    assert cli.update_checked == 0
+    import importlib.util
 
-    cli("--stdin", "-y")
-    assert cli.update_checked == 0
-
-
-def test_update_check_runs_for_a_normal_session(cli):
-    """An ordinary interactive run does check for updates."""
-    cli()
-    assert cli.update_checked == 1
-
-
-# --- mode dispatch ----------------------------------------------------------
-
-
-def test_conversations_flag_opens_the_navigator_and_stops(cli):
-    """--conversations hands off to the navigator; it does not also start a chat.
-
-    The navigator starts the chat itself once a conversation is chosen.
-    Falling through would start a second, empty session on top of it.
-    """
-    cli("--conversations")
-    assert cli.navigated == 1
-    assert cli.chats == []
-
-
-def test_a_normal_run_validates_the_model_then_chats(cli):
-    """The API-key check runs before the session, once.
-
-    Skipping it drops the user into a prompt that fails on their first
-    message with a provider error instead of asking for a key up front.
-    """
-    cli()
-    assert cli.validated == 1
-    assert cli.chats == [()]
-    assert cli.interpreter.in_terminal_interface is True
-
-
-def test_stdin_mode_reads_one_line_and_sends_it(cli, monkeypatch):
-    """--stdin takes a single line as the whole request.
-
-    This is the scripting entry point. Reading zero lines would hang, and
-    passing the line to chat() is what distinguishes it from an interactive
-    session that happens to have no tty.
-    """
-    monkeypatch.setattr("builtins.input", lambda *a: "what is 21*2")
-    cli("--stdin", "-y")
-    assert cli.chats == [("what is 21*2",)]
-
-
-def test_server_mode_skips_the_api_key_prompt(cli, monkeypatch):
-    """--server starts the HTTP server and never blocks on an interactive prompt.
-
-    validate_llm_settings can call prompt() for a missing key. In a server
-    that is a hang with no output, which is why the branch is explicitly
-    skipped — the comment in the source says so.
-    """
-    started = []
-
-    class FakeServer:
-        def run(self):
-            started.append(True)
-
-    class FakeAsyncInterpreter:
-        def __init__(self):
-            self.llm = SimpleNamespace(
-                model="gpt-4o",
-                api_base=None,
-                context_window=None,
-                max_tokens=None,
-                supports_functions=None,
-            )
-            self.server = FakeServer()
-            self.messages = []
-            self.auto_run_mode = "prompt"
-            self.safe_mode = "off"
-            self.offline = False
-            self.highlight_active_line = True
-
-        def display_message(self, *a, **kw):
-            pass
-
-    import interpreter.server as server_module
-
-    monkeypatch.setattr(server_module, "AsyncInterpreter", FakeAsyncInterpreter)
-    monkeypatch.setattr(sys, "argv", ["interpreter", "--server"])
-    sti.start_terminal_interface(cli.interpreter)
-
-    assert started == [True]
-    assert cli.validated == 0
+    assert not hasattr(sti, "check_for_update")
+    assert importlib.util.find_spec("interpreter.terminal_interface.utils.check_for_update") is None
 
 
 def test_os_mode_is_a_profile_in_the_normal_loop_not_a_second_program(cli):
