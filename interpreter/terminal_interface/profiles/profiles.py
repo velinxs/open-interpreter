@@ -15,6 +15,7 @@ import requests
 import send2trash
 import yaml
 
+from ...core.terminal.terminal import languages_named
 from ...core.utils.prompt_choice import NoInteractiveInput, prompt_choice
 from ..utils.oi_dir import oi_dir
 from .env_expansion import expand_env
@@ -329,14 +330,14 @@ def apply_profile(interpreter, profile, profile_path):
         time.sleep(2)
         interpreter.display_message("---")
 
-    if "computer" in profile and "languages" in profile["computer"]:
-        # this is handled specially
-        interpreter.terminal.languages = [
-            i
-            for i in interpreter.terminal.languages
-            if i.name.lower() in [l.lower() for l in profile["computer"]["languages"]]
-        ]
-        del profile["computer"]["languages"]
+    # Handled here rather than by the generic apply pass, which would assign
+    # the raw list of *names* over the list of language classes. Accepted under
+    # `toolbox:` as well as the older `computer:`; it used to work only under
+    # the latter and silently break the session under the former.
+    for section in ("computer", "toolbox"):
+        if isinstance(profile.get(section), dict) and "languages" in profile[section]:
+            interpreter.terminal.languages = languages_named(profile[section]["languages"])
+            del profile[section]["languages"]
 
     # Map "computer" key to "toolbox" for backward compatibility with profile files
     if "computer" in profile:

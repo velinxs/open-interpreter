@@ -5,6 +5,7 @@ import os
 import pytest
 
 from interpreter.core.llm.utils.convert_to_openai_messages import convert_to_openai_messages
+from interpreter.core.terminal.terminal import languages_named
 
 
 class _FakeInterpreter:
@@ -38,7 +39,7 @@ def test_html_skips_png_when_not_vision():
 
     interpreter = OpenInterpreter()
     interpreter.llm.supports_vision = False
-    html = interpreter.terminal.get_language("html")
+    html = languages_named(["html"])[0]
     html_lang = html(interpreter)
     chunks = list(html_lang.run("<b>edited</b>"))
     image_chunks = [c for c in chunks if c.get("type") == "image"]
@@ -51,7 +52,7 @@ def test_react_incompatible_code_reports_error_without_crashing():
     from interpreter import OpenInterpreter
 
     interpreter = OpenInterpreter()
-    react = interpreter.terminal.get_language("react")
+    react = languages_named(["react"])[0]
     react_lang = react(interpreter)
     chunks = list(react_lang.run("import React from 'react'"))
     assert chunks
@@ -65,7 +66,7 @@ def test_react_compatible_code_yields_html_for_user():
 
     interpreter = OpenInterpreter()
     interpreter.llm.supports_vision = False
-    react = interpreter.terminal.get_language("react")
+    react = languages_named(["react"])[0]
     react_lang = react(interpreter)
     code = 'ReactDOM.render(<h1>Hello, edit!</h1>, document.getElementById("root"));'
     chunks = list(react_lang.run(code))

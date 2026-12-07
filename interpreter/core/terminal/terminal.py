@@ -34,24 +34,47 @@ def _sync_active_line_detection_env(interpreter):
     os.environ["INTERPRETER_ACTIVE_LINE_DETECTION"] = "true" if enabled else "false"
 
 
+# Every language that can be run. Only a few are offered by default (below);
+# the rest are one profile line away.
+ALL_LANGUAGES = [Python, Bash, PowerShell, Cmd, JavaScript, Ruby, R, Perl, Java, AppleScript, Augeas, HTML, React]
+
+
 def _default_terminal_languages():
-    languages = [
-        Ruby,
-        Python,
-        Bash,
-        JavaScript,
-        HTML,
-        AppleScript,
-        R,
-        PowerShell,
-        React,
-        Java,
-        Perl,
-        Augeas,
-    ]
+    """The languages a session offers unless a profile says otherwise.
+
+    Python and the platform's shell. The `execute` tool describes every
+    offered language to the model on every request, and each language with a
+    note of its own adds it to the system prompt: with all twelve registered
+    that was about 430 tokens of schema plus a paragraph about React, sent with
+    every request of every session, to advertise Java and AppleScript to a
+    model doing systems work on Linux. A profile brings any of the others back
+    with `toolbox: {languages: [python, bash, r]}`.
+    """
     if platform.system() == "Windows":
-        languages.insert(3, Cmd)
-    return languages
+        return [Python, PowerShell, Cmd, Bash]
+    return [Python, Bash]
+
+
+def languages_named(names):
+    """The language classes for a list of names, in the order given.
+
+    Chosen from ALL_LANGUAGES, not from whatever is currently offered, so the
+    setting can add a language as well as remove one. An unknown name is an
+    error that lists the real ones: silently dropping it would leave a profile
+    that asked for `javascript` wondering why the model says it has no such
+    language.
+    """
+    by_name = {language.name.lower(): language for language in ALL_LANGUAGES}
+    chosen, unknown = [], []
+    for name in names:
+        language = by_name.get(str(name).lower())
+        if language is None:
+            unknown.append(str(name))
+        elif language not in chosen:
+            chosen.append(language)
+    if unknown:
+        raise ValueError(f"Unknown language(s): {', '.join(unknown)}. Available: {', '.join(sorted(by_name))}.")
+    return chosen
 
 
 # Every live Terminal, so the process can shut their kernels and shells down at
@@ -172,7 +195,6 @@ print("__TOOLBOX_API_IMPORTED__")
                 ):
                     self.interpreter.toolbox._has_imported_toolbox_api = False
 
-
         if stream == False:
             # If stream == False, *pull* from _streaming_run.
             output_messages = []
@@ -248,7 +270,6 @@ print("__TOOLBOX_API_IMPORTED__")
 
                 else:
                     yield chunk
-
 
         except GeneratorExit:
             self.stop()

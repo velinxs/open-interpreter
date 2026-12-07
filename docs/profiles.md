@@ -316,21 +316,23 @@ toolbox:
 
 ### Languages
 
-Restricting which languages may execute is **special-cased and only works under
-`computer:`**:
+A session offers **Python and the platform's shell** by default (`python` and `bash`;
+on Windows `python`, `powershell`, `cmd` and `bash`). Every offered language is
+described to the model in the `execute` schema on every request, so the others are
+opt-in:
 
 ```yaml
-computer:
-  languages: ["python", "bash"]
+toolbox:
+  languages: ["python", "bash", "r"]
 ```
 
-The loader intersects this list (case-insensitively) with
-`interpreter.terminal.languages` and deletes the key before the generic apply pass.
-The full set is: Ruby, python, bash, JavaScript, HTML, AppleScript, R, powershell,
-React, Java, perl, augeas.
-
-Writing the same thing under `toolbox:` does **not** work — see
-[Known rough edges](#10-known-rough-edges).
+The list replaces the default set and is taken, case-insensitively, from every
+language the package has: `python`, `bash`, `powershell`, `cmd`, `javascript`,
+`ruby`, `r`, `perl`, `java`, `applescript`, `augeas`, `html`, `react`. So it can
+restrict (`["python"]` stops the model running shell) as well as add. An unknown
+name is an error listing the valid ones. `computer:` is accepted as an older name
+for the same section. The loader handles this key itself and deletes it before the
+generic apply pass.
 
 ### Validation
 
@@ -844,10 +846,9 @@ do not assume they are intentional.
    `toolbox:` one.** The rename is `profile["toolbox"] = profile.pop("computer")`, a
    plain overwrite with no merge. Use one or the other, never both.
 
-8. **`languages` only works under `computer:`.** Under `toolbox:` it reaches the
-   `Toolbox.languages` property setter, which assigns the raw list of *strings* to
-   `interpreter.terminal.languages`, replacing the Language objects and breaking
-   execution with `AttributeError: 'str' object has no attribute 'name'`.
+8. *(Fixed 2026-12-07.)* `languages` used to work only under `computer:`; under
+   `toolbox:` the list of names replaced the list of language classes and broke code
+   execution. Both sections now select from the full language set.
 
 9. **`migrate_profile` does not actually rename old attributes.** It builds a
    `mapped_profile` dict from its `attribute_mapping` table (`model` → `llm.model`,

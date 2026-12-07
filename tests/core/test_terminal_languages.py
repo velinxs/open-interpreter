@@ -26,8 +26,10 @@ from interpreter.core.terminal.languages.resolve_powershell import (
 )
 from interpreter.core.terminal.languages.ruby import Ruby
 from interpreter.core.terminal.terminal import (
+    ALL_LANGUAGES,
     _default_terminal_languages,
     _sync_active_line_detection_env,
+    languages_named,
 )
 
 _HAS_PWSH = bool(shutil.which("pwsh") or os.environ.get("INTERPRETER_POWERSHELL"))
@@ -64,16 +66,43 @@ class _MixTest(CwdTrackingMixin, _FakeSubprocess):
 
 
 class TestTerminalLanguages(unittest.TestCase):
-    def test_shell_language_removed(self):
-        names = {lang.name.lower() for lang in _default_terminal_languages()}
-        self.assertNotIn("shell", names)
-        self.assertIn("bash", names)
-        self.assertIn("perl", names)
-        self.assertIn("augeas", names)
+    def test_only_python_and_the_shell_are_offered_by_default(self):
+        """A session offers Python and the platform's shell unless a profile adds more.
+
+        Every offered language is described to the model in the `execute`
+        schema on every request. Offering all twelve cost about 430 tokens per
+        request to advertise Java, React and AppleScript to a model doing
+        systems work; the others are still installed and are one profile line
+        away.
+        """
+        names = [lang.name.lower() for lang in _default_terminal_languages()]
         if platform.system() == "Windows":
-            self.assertIn("cmd", names)
+            self.assertEqual(names, ["python", "powershell", "cmd", "bash"])
         else:
-            self.assertNotIn("cmd", names)
+            self.assertEqual(names, ["python", "bash"])
+
+    def test_every_language_is_still_available_by_name(self):
+        """The full set can be selected, in the order asked for, case-insensitively."""
+        available = {lang.name.lower() for lang in ALL_LANGUAGES}
+        self.assertNotIn("shell", available)
+        for name in ("perl", "augeas", "r", "javascript", "ruby", "java", "html", "react", "applescript"):
+            self.assertIn(name, available)
+
+        chosen = languages_named(["R", "python", "bash", "python"])
+
+        self.assertEqual([lang.name.lower() for lang in chosen], ["r", "python", "bash"])
+
+    def test_an_unknown_language_name_is_an_error_that_lists_the_real_ones(self):
+        """A misspelt language in a profile fails loudly instead of vanishing.
+
+        Dropped silently, a profile that asked for `javascript` would start
+        normally and leave the model saying it has no such language.
+        """
+        with self.assertRaises(ValueError) as caught:
+            languages_named(["python", "javscript"])
+
+        self.assertIn("javscript", str(caught.exception))
+        self.assertIn("javascript", str(caught.exception))
 
     def test_powershell_startup_args_loads_profile_with_process_bypass(self):
         with patch.dict("os.environ", {}, clear=False):

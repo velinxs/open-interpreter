@@ -244,6 +244,28 @@ def test_a_language_allowlist_filters_the_terminal_instead_of_replacing_it(inter
     assert names == ["python"]
 
 
+@pytest.mark.parametrize("section", ["computer", "toolbox"])
+def test_a_profile_can_add_a_language_that_is_not_offered_by_default(interpreter, section):
+    """`languages` selects from every language, under either section name.
+
+    Only Python and the shell are offered by default, so the setting has to be
+    able to add as well as remove. It also used to work only under `computer:`;
+    under `toolbox:` the list of names was assigned over the list of language
+    classes and the session broke at the first code block.
+    """
+    profiles.apply_profile(interpreter, {**CURRENT, section: {"languages": ["python", "bash", "R"]}}, "/tmp/x.yaml")
+
+    names = [language.name.lower() for language in interpreter.terminal.languages]
+    assert names == ["python", "bash", "r"]
+    assert all(isinstance(language, type) for language in interpreter.terminal.languages)
+
+
+def test_a_misspelt_language_in_a_profile_is_reported(interpreter):
+    """An unknown language name stops the profile loading and names the valid ones."""
+    with pytest.raises(ValueError, match="javscript"):
+        profiles.apply_profile(interpreter, {**CURRENT, "toolbox": {"languages": ["javscript"]}}, "/tmp/x.yaml")
+
+
 def test_max_output_is_rehomed_from_the_llm_section(interpreter):
     """`llm.max_output` lands on the interpreter, where the attribute actually lives.
 
