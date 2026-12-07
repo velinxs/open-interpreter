@@ -248,3 +248,74 @@ def test_write_refuses_to_clobber_an_existing_file(tmp_path):
         run_edit("write", "replacement", str(target))
     assert target.read_text() == "precious"
     assert "already exists" in str(excinfo.value)
+
+
+# --- which languages are offered --------------------------------------------
+
+
+@pytest.fixture
+def fresh_availability(monkeypatch):
+    """Forget the cached answer so each test probes the (patched) system again."""
+    from interpreter.core.tools import file_edit
+
+    monkeypatch.setattr(file_edit, "_AVAILABLE", None)
+    return file_edit
+
+
+def test_the_pure_python_languages_are_always_available(fresh_availability, monkeypatch):
+    """`replace` and `write` are offered even on a machine with no editing programs at all."""
+    monkeypatch.setattr(fresh_availability.shutil, "which", lambda name: None)
+    for variable in ("SED", "GAWK", "JQ", "YQ", "POKE", "COMBY", "PATCH"):
+        monkeypatch.delenv(f"INTERPRETER_{variable}", raising=False)
+
+    assert fresh_availability.available_edit_languages() == ("replace", "write")
+
+
+def test_only_installed_programs_are_offered(fresh_availability, monkeypatch):
+    """A language is offered exactly when its program can be found.
+
+    Describing yq, poke and comby to a model on a machine with none of them
+    cost every request the tokens and cost the model a turn to discover it.
+    """
+    monkeypatch.setattr(
+        fresh_availability.shutil, "which", lambda name: f"/usr/bin/{name}" if name in ("sed", "jq") else None
+    )
+    for variable in ("SED", "GAWK", "JQ", "YQ", "POKE", "COMBY", "PATCH"):
+        monkeypatch.delenv(f"INTERPRETER_{variable}", raising=False)
+
+    assert fresh_availability.available_edit_languages() == ("replace", "write", "sed", "jq")
+
+
+def test_plain_awk_does_not_count_as_gawk(fresh_availability, monkeypatch):
+    """With only `awk` installed, gawk is not offered and not silently substituted.
+
+    The runner passes `-i inplace`, which is GNU awk's. On Debian and Ubuntu
+    `awk` is mawk, which rejects it ("awk: not an option: -i"), so the old
+    fallback turned every gawk edit into a usage error from a different
+    program.
+    """
+    monkeypatch.setattr(fresh_availability.shutil, "which", lambda name: "/usr/bin/awk" if name == "awk" else None)
+    monkeypatch.delenv("INTERPRETER_GAWK", raising=False)
+
+    assert "gawk" not in fresh_availability.available_edit_languages()
+    with pytest.raises(FileNotFoundError, match="gawk"):
+        fresh_availability._resolve_gawk()
+
+
+def test_the_edit_schema_describes_only_what_is_offered():
+    """The schema's enum and its description list the same languages, and no others."""
+    from interpreter.core.llm.tool_schema import build_edit_tool_schema
+
+    schema = build_edit_tool_schema(["replace", "write", "jq"])["function"]
+
+    assert schema["parameters"]["properties"]["language"]["enum"] == ["replace", "write", "jq"]
+    for absent in ("gawk", "yq", "poke", "comby", "sed", "patch"):
+        assert f"  {absent}:" not in schema["description"]
+    assert "  jq:" in schema["description"]
+
+
+def test_every_edit_language_has_a_description_to_send():
+    """A language added to the registry cannot be offered without a line describing it."""
+    from interpreter.core.llm.tool_schema import EDIT_LANGUAGE_NOTES
+
+    assert set(EDIT_LANGUAGE_NOTES) == set(EDIT_LANGUAGES)

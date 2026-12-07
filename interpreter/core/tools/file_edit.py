@@ -85,7 +85,11 @@ def _resolve_sed():
 
 
 def _resolve_gawk():
-    return _resolve_binary("INTERPRETER_GAWK", ["gawk", "awk"])
+    # GNU awk only. This used to fall back to whatever `awk` is, and on Debian
+    # and Ubuntu that is mawk, which rejects the `-i inplace` this runner
+    # passes ("awk: not an option: -i"). A clear "gawk is not installed" beats
+    # running a different program and reporting its usage error as the edit's.
+    return _resolve_binary("INTERPRETER_GAWK", ["gawk"])
 
 
 def _resolve_jq():
@@ -137,6 +141,39 @@ def _comby_json_flag(comby):
 
 def _resolve_patch():
     return _resolve_binary("INTERPRETER_PATCH", ["patch"])
+
+
+_RESOLVERS = {
+    "sed": _resolve_sed,
+    "gawk": _resolve_gawk,
+    "jq": _resolve_jq,
+    "yq": _resolve_yq,
+    "poke": _resolve_poke,
+    "comby": _resolve_comby,
+    "patch": _resolve_patch,
+}
+_AVAILABLE = None
+
+
+def available_edit_languages():
+    """The edit languages that can actually run here, in the order to offer them.
+
+    `replace` and `write` are pure Python and always present. The rest each
+    need a program, and offering one that is not installed costs the model a
+    turn to find out and costs every request the tokens to describe it. Worked
+    out once per process: programs do not appear mid-session.
+    """
+    global _AVAILABLE
+    if _AVAILABLE is None:
+        found = ["replace", "write"]
+        for name in ("sed", "jq", "patch", "gawk", "yq", "comby", "poke"):
+            try:
+                _RESOLVERS[name]()
+            except (FileNotFoundError, OSError):
+                continue
+            found.append(name)
+        _AVAILABLE = tuple(found)
+    return _AVAILABLE
 
 
 # ---------------------------------------------------------------------------
