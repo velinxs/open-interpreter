@@ -639,3 +639,72 @@ Yes, as a continuation, not a restart.
 - Risk to name: deleting several thousand lines across 80 test files while the
   kernel tests are flaky makes regressions hard to see. Fix 2.4 before the
   deletions, and delete in the order of section 4, one group per commit.
+
+---
+
+## 11. Progress, 2026-12-07
+
+Work done against this review, on `rework`, each item its own commit with
+tests. The full suite passes in one process (1,251 passed, 35 skipped, about
+six minutes); before this work it could not finish a full run.
+
+### Done
+
+| Section | What | Result |
+|---|---|---|
+| 2.1 S1 | Conversation upload removed | no code path uploads a conversation |
+| 2.1 S2, S3 | Hosted `i` model and `i.com` profile shortcut removed | a test fails if the package names those hosts again |
+| 2.1 S4, D1 | `computer_use/` removed; `--os` is a profile in the normal loop | `anthropic` dependency gone |
+| 2.1 S5 | PyPI update check removed | |
+| 2.2 A1 | `/settings` refuses underscore-prefixed names | checked by mutation |
+| 2.2 A2 | `{{ }}` execution in the system prompt removed | |
+| 2.2 A6 | `apt install` interception removed | |
+| 2.3 B1 | `temperature = 0` is sent | |
+| 2.3 B3 | Temporary provider errors: 6 retries with backoff, then handled; headless raises | |
+| 2.3 B4 | `gpt-4*` / `gpt-3.5` limit table removed; LiteLLM's registry sizes the model | |
+| 2.4 | Kernel: listener fenced by generation and joined before close; `wait_for_ready` on start; bare `except:` narrowed | the stall was reproduced on purpose (6 parallel kernel starts hung; 5.7 s after) |
+| 3.1 | `toolbox.files.read/edit/write` on the tools' engines; text-mode instructions | old reader removed |
+| 3.2 | Languages default to Python and the shell; edit schema lists only installed engines | tool-calling fixed cost 3,398 → 2,880 tokens |
+| 1.3 | Truncation notice: one line, no stacking, real total. State line: on change only, lists capped | scripted session 35,534 → 33,268 tokens (1,600 of that was pytest's temp path being counted) |
+| D2, D3 | macOS toolbox modules, `docs`, offline icon locator removed | |
+| D5 | 23 stale bundled profiles and 5 shortcut flags removed | |
+| 10.1 | Desktop control in the repo: `toolbox/display/virtual.py`, lean `os.py` | a real Xvfb test moves the pointer and captures the screen |
+| 10.2 | obscura: `web.fetch` backend and `toolbox.browser` session | a real session test reads, clicks, types and follows a link |
+| 10.3 | `toolbox.browser.solve_captcha()` through 2captcha | page side verified in a real browser; no live solve (needs a paid key) |
+| docs | `AGENTS.md` rewritten for this branch | |
+
+Size: 31,819 → 26,721 lines of Python, counting what was added.
+
+### Measured now (default profile, `cl100k_base`)
+
+| | Before | Now |
+|---|---|---|
+| Tool-calling request, fixed | 3,398 | 2,880 |
+| Python-action request, fixed | ~2,106 | 2,142 (includes the new 106-token file paragraph) |
+| `execute` schema | 429 | 202 |
+| `edit` schema | 482 | 268 (on a machine with sed, jq, patch) |
+
+### Not done, and why
+
+- **The base prompt (1,453 tokens) is untouched.** It is the largest single
+  piece left, and cutting it changes behaviour. Nothing here has been run
+  against a model, so it needs the comparison in section 7 step 4 first.
+- **No real model has exercised any of this.** Token counts are measured;
+  "a small model follows the read-then-edit instructions", "a vision model
+  completes a GUI task with `--os`" and "the browser is used sensibly" are not.
+- **Still open from section 2:** A3 (sub-agents ignore the parent's approval
+  policy), A4 (action files can run code at import through an assignment),
+  A5 (spill file in /tmp, predictable name, never deleted), B2 (text-mode
+  fallback sends no system message), B5/B6 (default trimming busts the prefix
+  cache; `cache_aware_trim` target ignores the system prompt), B7
+  (`toolbox.ai.query` loops forever), B8-B11.
+- **Still open from section 4:** D4's file deletions (the languages are
+  opt-in but still shipped), D7 (`local_setup.py` wizard and its 8,000-token
+  cap), D8 (profile migration), D9 (server websocket stack), D10 (`safe_mode`),
+  D11 (`wtf`), D13 (`ai`/`ai2`), D14 (keyed web backends), and the dependency
+  list (pyautogui and friends are still core dependencies, not an extra).
+- **Section 3.4** (provider-error rendering out of the loop; `core/` still
+  imports the terminal UI) and **section 5** (nothing ported from upstream
+  beyond the listener-generation idea).
+- obscura on this machine is a build without rendering, so
+  `toolbox.browser.screenshot()` reports that it cannot.
