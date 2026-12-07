@@ -10,6 +10,19 @@ start of one.
 
 from .utils.stream_usage import record_stream_chunk_usage
 
+# The text-mode counterpart of the file paragraph in the tool-calling
+# appendix: same workflow, same wording, but the calls are Python, because a
+# model that acts through code blocks has no `read` or `edit` tool. Sent only
+# when the toolbox is in the kernel, since that is where these functions live.
+# Short imperative sentences on purpose; it is read by small models.
+FILE_ACTION_INSTRUCTIONS = (
+    "To look at a file, call `toolbox.files.read(path)`. Its line numbers are not part of the file.\n"
+    "To change a file, call `toolbox.files.edit(path, old_text, new_text)`, never `sed -i`, `>` or a heredoc. "
+    "Give the old lines exactly as read showed them (no numbers). "
+    'If it says "not found" or "matches N places", use the line numbers in the error and call again.\n'
+    "New file: `toolbox.files.write(path, text)`."
+)
+
 
 def run_text_llm(llm, params):
     skip_execution_instructions = params.pop("skip_execution_instructions", False)
@@ -25,6 +38,8 @@ def run_text_llm(llm, params):
         try:
             # Add the system message
             params["messages"][0]["content"] += "\n" + llm.execution_instructions
+            if getattr(getattr(llm.interpreter, "toolbox", None), "import_toolbox_api", False):
+                params["messages"][0]["content"] += "\n\n" + FILE_ACTION_INSTRUCTIONS
             llm.interpreter._last_rendered_system_message = params["messages"][0]["content"]
         except:
             print('params["messages"][0]', params["messages"][0])

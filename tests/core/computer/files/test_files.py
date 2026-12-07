@@ -3,24 +3,12 @@ import tempfile
 import unittest
 from unittest import mock
 
-from interpreter.core.toolbox.files.files import Files, TextFileReader
+from interpreter.core.toolbox.files.files import Files
 
 
 class TestFiles(unittest.TestCase):
     def setUp(self):
         self.files = Files(mock.Mock())
-
-    @mock.patch("interpreter.core.toolbox.files.files.aifs")
-    def test_search(self, mock_aifs):
-        # Arrange
-        mock_args = ["foo", "bar"]
-        mock_kwargs = {"foo": "bar"}
-
-        # Act
-        self.files.search(mock_args, mock_kwargs)
-
-        # Assert
-        mock_aifs.search.assert_called_once_with(mock_args, mock_kwargs)
 
     def _file(self, directory, content):
         path = os.path.join(directory, "target.txt")
@@ -102,111 +90,111 @@ class TestFiles(unittest.TestCase):
                 self.assertEqual(handle.read(), b"Heading\n=======\nbody\n")
 
 
-class TestTextFileReader(unittest.TestCase):
+class TestFilesReadAndWrite(unittest.TestCase):
+    """The Python-action counterparts of the `read` tool and `edit(write)`."""
+
     def setUp(self):
         self.files = Files(mock.Mock())
-        self.test_content = "Line 1\nLine 2\nTODO: test\nLine 4\n### Section\nSection content"
 
-    def test_get_reader(self):
-        # Arrange
-        mock_open = mock.mock_open(read_data=self.test_content)
+    def test_read_numbers_lines_and_keeps_indentation(self):
+        """Lines come back numbered with their leading whitespace intact.
 
-        # Act
-        with mock.patch("interpreter.core.toolbox.files.files.open", mock_open):
-            reader = self.files.get_reader("example.txt", encoding="utf-8")
+        The reader this replaced called `line.strip()` on every line, so text
+        copied out of it could never match in `edit`: the indentation that
+        distinguishes two Python statements was gone.
+        """
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "a.py")
+            with open(path, "w") as handle:
+                handle.write("def f():\n    return 1\n")
 
-        # Assert
-        mock_open.assert_called_with("example.txt", encoding="utf-8")
-        self.assertIsInstance(reader, TextFileReader)
+            self.assertEqual(self.files.read(path), "     1\tdef f():\n     2\t    return 1")
 
-    @mock.patch("chardet.detect")
-    def test_detect_encoding(self, mock_detect):
-        mock_detect.return_value = {"encoding": "utf-8"}
-        mock_open = mock.mock_open(read_data=self.test_content.encode("utf-8"))
+    def test_what_read_shows_can_be_pasted_into_edit(self):
+        """A line taken from read(), minus its number, is accepted by edit().
 
-        with mock.patch("interpreter.core.toolbox.files.files.open", mock_open):
-            reader = self.files.get_reader("example.txt")
+        That round trip is the whole workflow: look, copy the exact text,
+        replace it. It only works if both sides agree on what the text is.
+        """
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "a.py")
+            with open(path, "w") as handle:
+                handle.write("def f():\n    return 1\n")
+            shown = self.files.read(path).splitlines()[1].split("\t", 1)[1]
 
-        mock_detect.assert_called_once()
-        self.assertEqual(reader.encoding, "utf-8")
+            self.files.edit(path, shown, "    return 2")
 
-    def test_read_lines(self):
-        # Arrange
-        mock_open = mock.mock_open(read_data=self.test_content)
+            with open(path) as handle:
+                self.assertEqual(handle.read(), "def f():\n    return 2\n")
 
-        # Act
-        with mock.patch("interpreter.core.toolbox.files.files.open", mock_open):
-            reader = self.files.get_reader("example.txt", encoding="utf-8")
-            lines = reader.read_lines(1, 3)
-            lines_with_numbers = reader.read_lines(1, 3, show_line_numbers=True)
+    def test_read_takes_a_range(self):
+        """`start` and `end` select lines the same way the `read` tool does."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "n.txt")
+            with open(path, "w") as handle:
+                handle.write("".join(f"line {n}\n" for n in range(1, 11)))
 
-        # Assert
-        self.assertEqual(lines, ["Line 1", "Line 2", "TODO: test"])
-        self.assertEqual(lines_with_numbers, [(1, "Line 1"), (2, "Line 2"), (3, "TODO: test")])
+            shown = self.files.read(path, 4, 5)
 
-    def test_read_characters(self):
-        # Arrange
-        mock_open = mock.mock_open(read_data=self.test_content)
+            self.assertTrue(shown.startswith("     4\tline 4\n     5\tline 5"))
 
-        # Act
-        with mock.patch("interpreter.core.toolbox.files.files.open", mock_open):
-            reader = self.files.get_reader("example.txt", encoding="utf-8")
-            chars = reader.read_characters(0, 5)
-            chars_with_numbers = reader.read_characters(0, 5, show_line_numbers=True)
+    def test_a_relative_path_means_what_it_means_to_open(self):
+        """Paths are resolved against the working directory, as any Python call would.
 
-        # Assert
-        self.assertEqual(chars, "Line ")
-        self.assertEqual(chars_with_numbers, [(0, "L"), (1, "i"), (2, "n"), (3, "e"), (4, " ")])
+        The tools demand absolute paths because a tool call has no directory of
+        its own. Code in the kernel does, and `read("notes.txt")` right after
+        writing `notes.txt` is the natural thing to type.
+        """
+        with tempfile.TemporaryDirectory() as directory:
+            previous = os.getcwd()
+            os.chdir(directory)
+            try:
+                self.files.write("notes.txt", "hello\n")
+                self.assertEqual(self.files.read("notes.txt"), "     1\thello")
+            finally:
+                os.chdir(previous)
 
-    def test_search(self):
-        # Arrange
-        mock_open = mock.mock_open(read_data=self.test_content)
+    def test_write_creates_a_file_and_refuses_to_overwrite(self):
+        """write() makes a new file byte for byte and will not replace an existing one.
 
-        # Act
-        with mock.patch("interpreter.core.toolbox.files.files.open", mock_open):
-            reader = self.files.get_reader("example.txt", encoding="utf-8")
-            matches = reader.search("TODO")
-            matches_with_numbers = reader.search("TODO", show_line_numbers=True)
+        Overwriting is how a whole file gets lost to a model that meant to
+        change one line; an existing file is changed with edit().
+        """
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "new.txt")
 
-        # Assert
-        self.assertEqual(matches, ["TODO: test"])
-        self.assertEqual(matches_with_numbers, [(3, "TODO: test")])
+            result = self.files.write(path, "caf\u00e9\n")
 
-    def test_filter_lines(self):
-        # Arrange
-        mock_open = mock.mock_open(read_data=self.test_content)
+            with open(path, "rb") as handle:
+                self.assertEqual(handle.read(), "caf\u00e9\n".encode())
+            self.assertIn("Wrote 6 bytes", result)
+            with self.assertRaises(FileExistsError):
+                self.files.write(path, "again")
 
-        # Act
-        with mock.patch("interpreter.core.toolbox.files.files.open", mock_open):
-            reader = self.files.get_reader("example.txt", encoding="utf-8")
-            filtered = reader.filter_lines(lambda x: "Line" in x)
-            filtered_with_numbers = reader.filter_lines(lambda x: "Line" in x, show_line_numbers=True)
+    def test_results_show_as_plain_text_at_the_repl(self):
+        """The value's repr is the text itself, not a quoted Python literal.
 
-        # Assert
-        self.assertEqual(filtered, ["Line 1", "Line 2", "Line 4"])
-        self.assertEqual(filtered_with_numbers, [(1, "Line 1"), (2, "Line 2"), (4, "Line 4")])
+        As the last line of a block the result is echoed with repr(). A plain
+        str would arrive as one line of `\\n` and `\\t` escapes, unreadable and
+        nearly twice the tokens.
+        """
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "a.txt")
+            with open(path, "w") as handle:
+                handle.write("one\ntwo\n")
 
-    def test_find_section(self):
-        # Arrange
-        mock_open = mock.mock_open(read_data=self.test_content)
+            shown = self.files.read(path)
 
-        # Act
-        with mock.patch("interpreter.core.toolbox.files.files.open", mock_open):
-            reader = self.files.get_reader("example.txt", encoding="utf-8")
-            section = reader.find_section("### Section", lines_after=1)
-            section_with_numbers = reader.find_section("### Section", lines_after=1, show_line_numbers=True)
+            self.assertEqual(repr(shown), "     1\tone\n     2\ttwo")
+            self.assertIsInstance(shown, str)
 
-        # Assert
-        self.assertEqual(section, ["Section content"])
-        self.assertEqual(section_with_numbers, [(6, "Section content")])
+    def test_the_old_reader_is_gone(self):
+        """get_reader and the aifs search are no longer offered.
 
-    @mock.patch("chardet.detect", return_value={"encoding": "utf-8", "confidence": 0.99})
-    @mock.patch("interpreter.core.toolbox.files.files.os.path.getsize", return_value=100)
-    def test_get_metadata(self, mock_getsize, mock_chardet_detect):
-        mock_open = mock.mock_open(read_data=self.test_content.encode("utf-8"))
+        get_reader returned a second, incompatible way to read a file, printed
+        a 60-token banner of its methods on every call, and printed each line
+        as well as returning it. search needed a package that is not installed.
+        """
+        self.assertFalse(hasattr(self.files, "get_reader"))
+        self.assertFalse(hasattr(self.files, "search"))
 
-        with mock.patch("interpreter.core.toolbox.files.files.open", mock_open):
-            reader = self.files.get_reader("example.txt", encoding="utf-8")
-            metadata = reader.get_metadata()
-
-        self.assertEqual(metadata["line_count"], 6)

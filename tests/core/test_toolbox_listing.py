@@ -57,7 +57,6 @@ def test_variadic_arguments_are_visible(offline_interpreter):
 
     assert "toolbox.keyboard.hotkey(*args, ...)" in listing
     assert "toolbox.mouse.click(*args, ...)" in listing
-    assert "toolbox.files.search(*args, ...)" in listing
 
     toolbox.api_listing = "full"
     full = toolbox.system_message
