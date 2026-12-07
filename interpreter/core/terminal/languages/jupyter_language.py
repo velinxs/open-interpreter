@@ -198,7 +198,36 @@ ip.display_formatter.active_types = ['text/markdown', 'text/plain', 'image/png',
         # """
         # self.run(code)
 
+    # A counter that fences listeners. Each execute request takes the next
+    # number, and a listener only reads the iopub channel while its own number
+    # is the current one, so a listener left over from an interrupted or
+    # abandoned run stops by itself instead of consuming the next run's
+    # messages. Class-level so a language built without a kernel (tests, a
+    # failed start) is still in a known state.
+    _listener_generation = 0
+    listener_thread = None
+
+    def _retire_listener(self, timeout=5.0):
+        """Make the current listener stop reading the channel, and wait for it.
+
+        Must happen before anything else touches the iopub socket: a second
+        reader steals messages, and closing the socket under a thread that is
+        inside zmq's poll makes libzmq abort() the whole process. Bumping the
+        generation is what stops it; the listener notices within one 50 ms poll.
+        The wait is bounded so a listener stuck somewhere else cannot hang the
+        caller, and a stale listener that outlives the wait still exits at its
+        next generation check without reading.
+        """
+        self._listener_generation += 1
+        listener = self.listener_thread
+        if listener is not None and listener is not threading.current_thread() and listener.is_alive():
+            listener.join(timeout=timeout)
+
     def terminate(self):
+        # Stop the listener first. Closing the channels while it was polling
+        # them is what crashed the process with "Fatal Python error: Aborted"
+        # from inside libzmq.
+        self._retire_listener()
         self.kc.stop_channels()
         self.km.shutdown_kernel()
 
@@ -222,6 +251,7 @@ ip.display_formatter.active_types = ['text/markdown', 'text/plain', 'image/png',
             return False
         self._restarting = True
         try:
+            self._retire_listener()
             try:
                 self.kc.stop_channels()
             except Exception:
@@ -342,12 +372,23 @@ ip.display_formatter.active_types = ['text/markdown', 'text/plain', 'image/png',
         # it" — is what turns a suspected hang back into a wait.
         heartbeat = min(15.0, idle_timeout / 4) if idle_timeout else 15.0
 
+        # Retire whatever was listening before this request is sent. An
+        # interrupted run leaves its listener alive for a moment, and two
+        # readers on one channel means the old one can take, and discard, the
+        # first messages of the new run.
+        self._retire_listener()
+        generation = self._listener_generation
+
         def iopub_message_listener():
             max_retries = 100
             last_activity = time.monotonic()
             last_heartbeat = last_activity
             dead_since = None
             while True:
+                if generation != self._listener_generation:
+                    # Superseded: a newer request, a restart or a shutdown owns
+                    # the channel now. Leave without touching the kernel.
+                    return
                 silent_for = time.monotonic() - last_activity
                 if heartbeat and silent_for >= heartbeat and time.monotonic() - last_heartbeat >= heartbeat:
                     last_heartbeat = time.monotonic()
@@ -413,7 +454,12 @@ ip.display_formatter.active_types = ['text/markdown', 'text/plain', 'image/png',
                     max_retries -= 1
                     if max_retries < 0:
                         raise
+                    if generation != self._listener_generation:
+                        return  # the channel was closed under us on purpose
                     print("Jupyter error, retrying:", str(e))
+                    # Without a pause a closed or broken channel burns all 100
+                    # retries in a few milliseconds.
+                    time.sleep(0.05)
                     continue
 
                 # Only this execution's replies count. An interrupted block keeps
@@ -426,7 +472,7 @@ ip.display_formatter.active_types = ['text/markdown', 'text/plain', 'image/png',
                 # command simply never ran. Jupyter stamps every reply with the id
                 # of the request that caused it, which settles it exactly.
                 parent_id = (msg.get("parent_header") or {}).get("msg_id")
-                if parent_id and parent_id != self._execution_id:
+                if parent_id and parent_id != execution_id:
                     continue
 
                 # Any message from the kernel is proof it is still doing something.
@@ -480,8 +526,9 @@ ip.display_formatter.active_types = ['text/markdown', 'text/plain', 'image/png',
         execution_id = self.kc.execute(code)
         self._execution_id = execution_id
 
-        self.listener_thread = threading.Thread(target=iopub_message_listener)
-        # self.listener_thread.daemon = True
+        # Daemon: terminate() joins it, but a listener that is somehow still
+        # alive at interpreter exit must not keep the process from exiting.
+        self.listener_thread = threading.Thread(target=iopub_message_listener, daemon=True)
         self.listener_thread.start()
 
         if DEBUG_MODE:
