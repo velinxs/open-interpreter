@@ -164,17 +164,6 @@ def test_the_model_banner_is_suppressed_for_non_interactive_runs(never_prompts, 
     assert not any("Model set to" in message for message in interpreter.displayed)
 
 
-def test_the_hosted_i_model_warns_that_conversations_are_used_for_training(never_prompts):
-    """`--model i` says out loud that the chat will be used as training data.
-
-    It is the one model where using it is itself consent. Losing this notice
-    would mean data leaves the machine with nothing on screen saying so.
-    """
-    interpreter = FakeInterpreter(model="i")
-    validate_llm_settings(interpreter)
-    assert any("train our open-source model" in message for message in interpreter.displayed)
-
-
 def test_ollama_models_are_loaded_eagerly(never_prompts):
     """An ollama model is loaded here rather than on the first message.
 

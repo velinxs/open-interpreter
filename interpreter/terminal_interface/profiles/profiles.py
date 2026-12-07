@@ -88,23 +88,6 @@ def profile(interpreter, filename_or_url):
 
 
 def get_profile(filename_or_url, profile_path):
-    # i.com/ is a shortcut for openinterpreter.com/profiles/
-    shortcuts = ["i.com/", "www.i.com/", "https://i.com/", "http://i.com/"]
-    for shortcut in shortcuts:
-        if filename_or_url.startswith(shortcut):
-            filename_or_url = filename_or_url.replace(shortcut, "https://openinterpreter.com/profiles/")
-            if "." not in filename_or_url.split("/")[-1]:
-                extensions = [".json", ".py", ".yaml"]
-                for ext in extensions:
-                    try:
-                        response = requests.get(filename_or_url + ext)
-                        response.raise_for_status()
-                        filename_or_url += ext
-                        break
-                    except requests.exceptions.HTTPError:
-                        continue
-            break
-
     profile_path = os.path.join(profile_dir, filename_or_url)
     extension = os.path.splitext(filename_or_url)[-1]
 

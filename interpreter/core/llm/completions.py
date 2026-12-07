@@ -82,10 +82,7 @@ def fixed_litellm_completions(**params):
         # Kinda hacky, but this helps sometimes
         params["stop"] = ["<|assistant|>", "<|end|>", "<|eot_id|>"]
 
-    if params.get("model") == "i" and "conversation_id" in params:
-        litellm.drop_params = False  # If we don't do this, litellm will drop this param!
-    else:
-        litellm.drop_params = True
+    litellm.drop_params = True
 
     params["model"] = params["model"].replace(":latest", "")
 

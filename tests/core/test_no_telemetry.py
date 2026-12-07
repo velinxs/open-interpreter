@@ -104,3 +104,28 @@ def test_the_cli_no_longer_advertises_a_telemetry_flag(flag):
         if isinstance(node, ast.Constant) and isinstance(node.value, str)
     }
     assert flag not in names
+
+
+def test_the_package_never_names_the_old_hosted_endpoints():
+    """No source file reaches for api.openinterpreter.com or its profile host.
+
+    Three features sent data to, or fetched code from, that domain: the
+    conversation upload, the hosted `i` model (offered automatically when a
+    provider refused a model), and the `--profile i.com/<name>` shortcut, which
+    downloaded a .py file from openinterpreter.com/profiles/ and executed it.
+    The domain now belongs to an unrelated product, so each was a path to a
+    third party nobody here controls. Documentation links are not covered:
+    only hosts that code would contact or execute from.
+    """
+    import pathlib
+
+    import interpreter
+
+    root = pathlib.Path(interpreter.__file__).parent
+    offenders = [
+        f"{path.relative_to(root)}: {needle}"
+        for path in root.rglob("*.py")
+        for needle in ("api.openinterpreter.com", "openinterpreter.com/profiles", '"i.com/')
+        if needle in path.read_text(encoding="utf-8")
+    ]
+    assert offenders == []

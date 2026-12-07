@@ -367,38 +367,6 @@ def respond(interpreter):
                         """
                     )
 
-                elif interpreter.offline == False and "not have access" in str(e).lower():
-                    # Check for invalid model in error message and then fallback.
-                    if "invalid model" in error_message or "model does not exist" in error_message:
-                        provider_message = f"\n\nThe model '{interpreter.llm.model}' does not exist or is invalid. Please check the model name and try again.\n\nWould you like to try Open Interpreter's hosted `i` model instead? (y/n)\n\n  "
-                    elif "groq" in error_message:
-                        provider_message = f"\n\nYou do not have access to {interpreter.llm.model}. Please check with Groq for more details.\n\nWould you like to try Open Interpreter's hosted `i` model instead? (y/n)\n\n  "
-                    else:
-                        provider_message = f"\n\nYou do not have access to {interpreter.llm.model}. If you are using an OpenAI model, you may need to add a payment method and purchase credits for the OpenAI API billing page (this is different from ChatGPT Plus).\n\nhttps://platform.openai.com/account/billing/overview\n\nWould you like to try Open Interpreter's hosted `i` model instead? (y/n)\n\n"
-
-                    print(provider_message)
-
-                    try:
-                        response = interpreter.prompter("  ", ("y", "n"))
-                    except NoInteractiveInput:
-                        # Reached in server mode too, where there is no TTY.
-                        # Quietly switching to a hosted model that trains on the
-                        # conversation is not an assumption to make on the user's
-                        # behalf, so fall through to the re-raise below and let
-                        # the real provider error surface.
-                        response = "n"
-
-                    if response == "y":
-                        interpreter.llm.model = "i"
-                        interpreter.display_message("> Model set to `i`")
-                        interpreter.display_message(
-                            "***Note:*** *Conversations with this model will be used to train our open-source model.*\n"
-                        )
-
-                    else:
-                        raise
-                elif interpreter.offline and not interpreter.os:
-                    raise
                 else:
                     raise
 

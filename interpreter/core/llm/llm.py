@@ -8,7 +8,6 @@ import json
 import logging
 import re
 import sys
-import uuid
 
 import requests
 from rich import print as rich_print
@@ -225,16 +224,6 @@ class Llm:
         ]:
             model = "claude-sonnet-4-6"
             self.model = "claude-sonnet-4-6"
-        # Setup our model endpoint
-        if model == "i":
-            model = "openai/i"
-            if not hasattr(self.interpreter, "conversation_id"):  # Only do this once
-                self.context_window = 7000
-                self.api_key = "x"
-                self.max_tokens = 1000
-                self.api_base = "https://api.openinterpreter.com/v0"
-                self.interpreter.conversation_id = str(uuid.uuid4())
-
         # Detect function support
         if self.supports_functions == None:
             try:
@@ -454,8 +443,6 @@ Continuing...
         # what the server actually allocated. Send both so they agree.
         if self.context_window and re.match(r"^ollama(_chat)?/", model or ""):
             params.setdefault("num_ctx", self.context_window)
-        if hasattr(self.interpreter, "conversation_id"):
-            params["conversation_id"] = self.interpreter.conversation_id
 
         if auxiliary_title_request:
             # Avoid huge reasoning streams and hung streams with no wall clock (OpenRouter etc.).
