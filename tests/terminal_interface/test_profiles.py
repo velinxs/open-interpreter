@@ -672,3 +672,79 @@ class TestProfileEnvironmentVariables:
         profiles.apply_profile_to_object(obj, {"temperature": 1.0, "offline": True})
 
         assert obj.temperature == 1.0 and obj.offline is True
+
+
+# --- the bundled desktop-control profile ------------------------------------
+
+
+@pytest.fixture
+def desktop(monkeypatch):
+    """Stub the screen so loading os.py starts no X server."""
+    from interpreter.core.toolbox.display import virtual
+
+    state = SimpleNamespace(result="a private 1280x800 X screen on :99")
+
+    def _attach(*args, **kwargs):
+        if isinstance(state.result, Exception):
+            raise state.result
+        return state.result
+
+    monkeypatch.setattr(virtual, "attach_desktop", _attach)
+    return state
+
+
+def test_the_os_profile_turns_on_desktop_control_through_the_normal_loop(interpreter, desktop, monkeypatch):
+    """`--os` sets the three switches desktop control needs, and no model.
+
+    os=True keeps only recent screenshots, loop=True is the look-act-look
+    cycle, and the toolbox listing is what tells the model the mouse exists.
+    It names no model on purpose: it works with whichever vision model the
+    session uses, where the old profile forced gpt-4o and turned approval off.
+    """
+    shown = []
+    monkeypatch.setattr(interpreter, "display_message", shown.append)
+    model, mode = interpreter.llm.model, interpreter.auto_run_mode
+
+    profiles.profile(interpreter, "os.py")
+
+    assert interpreter.os is True and interpreter.loop is True
+    assert interpreter.toolbox.import_toolbox_api is True
+    assert interpreter.llm.model == model
+    assert interpreter.auto_run_mode == mode, "moving the mouse unattended must be the user's choice"
+    assert any("a private 1280x800 X screen on :99" in message for message in shown)
+
+
+def test_the_os_profile_instructions_stay_small(interpreter, desktop, monkeypatch):
+    """The desktop instructions cost under 260 tokens per request.
+
+    They ship with every request of a session that is already heavy with
+    screenshots. The profile this replaced carried about 1,760 tokens of
+    prompt, most of it restating the toolbox listing and macOS shortcuts.
+    """
+    import tiktoken
+
+    monkeypatch.setattr(interpreter, "display_message", lambda message: None)
+
+    profiles.profile(interpreter, "os.py")
+
+    tokens = len(tiktoken.get_encoding("cl100k_base").encode(interpreter.custom_instructions))
+    assert 100 < tokens <= 260, tokens
+    assert "toolbox.display.view()" in interpreter.custom_instructions
+
+
+def test_the_os_profile_still_loads_when_no_screen_can_be_driven(interpreter, desktop, monkeypatch):
+    """With no usable screen the profile says why and the session still starts.
+
+    A profile that raised here would take the whole CLI down with a traceback
+    instead of the one line that names the missing package.
+    """
+    from interpreter.core.toolbox.display.virtual import DesktopUnavailable
+
+    desktop.result = DesktopUnavailable("A virtual screen needs Xvfb, which is not installed.")
+    shown = []
+    monkeypatch.setattr(interpreter, "display_message", shown.append)
+
+    profiles.profile(interpreter, "os.py")
+
+    assert any("needs Xvfb" in message for message in shown)
+    assert interpreter.os is True
