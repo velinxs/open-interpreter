@@ -10,6 +10,7 @@ from the code, and a model that follows a wrong listing fails through no fault
 of its own.
 """
 
+import pytest
 import tiktoken
 
 TOOLBOX_LISTING_TOKEN_BUDGET = 600
@@ -64,11 +65,19 @@ def test_variadic_arguments_are_visible(offline_interpreter):
     assert "toolbox.mouse.click(*args, button='left', clicks=1, interval=0.1, **kwargs)" in full
 
 
-def test_browser_entries_are_real_signatures(offline_interpreter):
-    """Browser had a hand-rolled branch that leaked `self` and lost defaults.
+@pytest.fixture
+def with_browser(monkeypatch, tmp_path):
+    """Make the listing believe the obscura browser is installed."""
+    program = tmp_path / "obscura"
+    program.write_text("#!/bin/sh\n")
+    monkeypatch.setenv("INTERPRETER_OBSCURA", str(program))
 
-    It read `co_varnames` off the unbound function, so every browser entry
-    advertised `self` as its first argument and `search_google`'s `delays=True`
+
+def test_browser_entries_are_real_signatures(offline_interpreter, with_browser):
+    """Browser methods are listed with their real arguments, and never with `self`.
+
+    An earlier hand-rolled branch read `co_varnames` off the unbound function,
+    so every browser entry advertised `self` as its first argument and defaults
     disappeared.
     """
     toolbox = offline_interpreter.toolbox
@@ -78,20 +87,36 @@ def test_browser_entries_are_real_signatures(offline_interpreter):
     assert entries
     for entry in entries:
         assert "(self" not in entry, entry
-    assert any(e.startswith("toolbox.browser.search_google(query, delays=True)") for e in entries), entries
+    assert any(e.startswith("toolbox.browser.type(target, text, submit=False)") for e in entries), entries
 
 
-def test_internal_and_deprecated_methods_are_not_advertised(offline_interpreter):
+def test_the_browser_is_listed_only_where_it_can_run(offline_interpreter, monkeypatch, tmp_path):
+    """Without obscura installed, no browser callable is advertised.
+
+    Each would only answer "obscura is not installed", and the listing ships
+    with every request.
+    """
+    assert "toolbox.browser." not in offline_interpreter.toolbox.system_message
+
+    program = tmp_path / "obscura"
+    program.write_text("#!/bin/sh\n")
+    monkeypatch.setenv("INTERPRETER_OBSCURA", str(program))
+
+    assert "toolbox.browser.open(url)" in offline_interpreter.toolbox.system_message
+
+
+def test_internal_and_deprecated_methods_are_not_advertised(offline_interpreter, with_browser):
     """Naming a method the model must not call buys a wasted turn and tokens.
 
-    The lazy bootstraps (`browser.setup`, `browser.driver`, `vision.load`,
-    `ai2.client`) are run by the real methods themselves, so naming them only
-    invites the model to call one and waste a turn.
+    The lazy bootstraps (`vision.load`, `ai2.client`) are run by the real
+    methods themselves, and `browser.quit` / `browser.go_to_url` are old names
+    for `close` / `open`: naming any of them only invites a wasted turn or
+    lists one thing twice.
     """
     toolbox = offline_interpreter.toolbox
     hidden = [
-        "toolbox.browser.setup",
-        "toolbox.browser.driver",
+        "toolbox.browser.quit",
+        "toolbox.browser.go_to_url",
         "toolbox.vision.load",
         "toolbox.ai2.client",
     ]
@@ -106,10 +131,10 @@ def test_internal_and_deprecated_methods_are_not_advertised(offline_interpreter)
     assert "toolbox.web.search" in names, "the real methods should survive"
 
 
-def test_building_the_listing_does_not_start_a_browser(offline_interpreter):
-    """`browser.driver` is a property that launches Chrome on first read.
+def test_building_the_listing_does_not_start_a_browser(offline_interpreter, with_browser):
+    """Describing the browser must not launch it.
 
-    The catalogue must describe the toolbox, never exercise it, so attributes
+    The catalogue describes the toolbox and never exercises it, so attributes
     are looked up on the class rather than evaluated on the instance.
     """
     browser = offline_interpreter.toolbox.browser
@@ -118,7 +143,7 @@ def test_building_the_listing_does_not_start_a_browser(offline_interpreter):
     offline_interpreter.toolbox.api_listing = "full"
     offline_interpreter.toolbox.system_message
 
-    assert browser._driver is None
+    assert browser._process is None
 
 
 def test_every_callable_is_named(offline_interpreter):

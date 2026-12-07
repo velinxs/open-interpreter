@@ -38,8 +38,9 @@ dependencies = [
     "starlette>=0.42,<0.46",
     "html2text>=2024.2.26,<2025.0.0",
     "markdown-it-py>=3.0.0,<4.0.0",
-    "selenium>=4.24.0,<5.0.0",
-    "webdriver-manager>=4.0.2,<5.0.0",
+    # toolbox.browser speaks the DevTools protocol to obscura over a websocket.
+    # Already present through litellm; declared because we import it ourselves.
+    "websockets>=13.1",
     "pyautogui>=0.9.54,<0.10.0",
     "fastapi>=0.115.8,<0.116.0",
     "uvicorn>=0.30.1,<0.31.0",

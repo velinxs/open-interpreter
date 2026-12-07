@@ -1,5 +1,6 @@
 import inspect
 import json
+import os
 import re
 
 from .actions.actions import Actions
@@ -13,6 +14,7 @@ from .keyboard.keyboard import Keyboard
 from .mouse.mouse import Mouse
 from .os.os import Os
 from .vision.vision import Vision
+from .web.backends.obscura import obscura_path
 from .web.web import Web
 
 
@@ -148,7 +150,6 @@ those, the return shape and examples. Never guess a signature or a return format
             self.keyboard,
             self.display,
             self.clipboard,
-            self.browser,
             self.os,
             self.web,
             self.vision,
@@ -157,6 +158,11 @@ those, the return shape and examples. Never guess a signature or a return format
             self.files,
             self.actions,
         ]
+        # The browser is a separate program. Listing six callables that can only
+        # answer "obscura is not installed" would cost every request tokens to
+        # advertise something that does not work here.
+        if obscura_path() and os.path.isfile(obscura_path()):
+            tools.insert(4, self.browser)
         return tools
 
     def _get_all_toolbox_tool_names(self):
@@ -274,7 +280,7 @@ those, the return shape and examples. Never guess a signature or a return format
     # docstrings carry no marker, so they are named here. Anything whose
     # docstring opens with "[INTERNAL" or "DEPRECATED" is dropped without
     # needing an entry.
-    _LISTING_EXCLUDED = frozenset({"browser.driver", "browser.setup", "vision.load", "ai2.client"})
+    _LISTING_EXCLUDED = frozenset({"browser.quit", "browser.go_to_url", "vision.load", "ai2.client"})
 
     @classmethod
     def _is_hidden_from_listing(cls, qualified_name, docstring):
