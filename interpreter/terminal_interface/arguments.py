@@ -244,32 +244,6 @@ def build_arguments(interpreter):
             "type": bool,
         },
         {
-            "name": "codestral",
-            "help_text": "shortcut for `interpreter --profile codestral`",
-            "type": bool,
-        },
-        {
-            "name": "assistant",
-            "help_text": "shortcut for `interpreter --profile assistant.py`",
-            "type": bool,
-        },
-        {
-            "name": "llama3",
-            "help_text": "shortcut for `interpreter --profile llama3`",
-            "type": bool,
-        },
-        {
-            "name": "groq",
-            "help_text": "shortcut for `interpreter --profile groq`",
-            "type": bool,
-        },
-        {
-            "name": "vision",
-            "nickname": "vi",
-            "help_text": "experimentally use vision for supported languages (shortcut for `interpreter --profile vision`)",
-            "type": bool,
-        },
-        {
             "name": "os",
             "nickname": "os",
             "help_text": "experimentally let Open Interpreter control your mouse and keyboard (shortcut for `interpreter --profile os`)",

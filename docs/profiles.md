@@ -87,12 +87,9 @@ This is deliberate and branch-local: `classic/develop` keeps fork settings in
 value is `"default.yaml"`. The constant is the single place the default name is
 set; nothing else hardcodes it.
 
-Several flags are pure profile shortcuts and overwrite `--profile` in
-`start_terminal_interface.py`: `--fast` → `fast.yaml`, `--vision` → `vision.yaml`,
-`--os` → `os.py`, `--local` → `local.py`, `--codestral` → `codestral.py`,
-`--assistant` → `assistant.py`, `--llama3` → `llama3.py`, `--groq` → `groq.py`.
-Combining `--local`/`--codestral`/`--llama3` with `--vision` or `--os` selects the
-corresponding `-vision`/`-os` variant.
+Three flags are pure profile shortcuts and overwrite `--profile` in
+`start_terminal_interface.py`: `--fast` → `fast.yaml`, `--local` → `local.py`,
+`--os` → `os.py`. Later ones win, so `--local --os` loads `os.py`.
 
 ---
 
@@ -189,12 +186,15 @@ version: 0.2.5
 
 ### Shipped examples
 
-`defaults/` contains four YAML/YML files (`default.yaml`, `develop.yaml`,
-`fast.yaml`, `vision.yaml`, `snowpark.yml`) and about twenty Python ones, including
-`template_profile.py` (annotated skeleton), `local.py` and `local-os.py` (run the
-local-model wizard), `codestral*.py`, `llama3*.py`, `groq.py`, `qwen.py`,
-`gemma2.py`, `cerebras.py`, `bedrock-anthropic.py`, `e2b.py`, `obsidian.py`,
-`screenpipe.py`, `aws-docs.py`, `llama31-database.py` and `the01.py`. Read them for
+`defaults/` contains three YAML files (`default.yaml`, `develop.yaml`, `fast.yaml`)
+and three Python ones: `template_profile.py` (annotated skeleton), `local.py` (runs
+the local-model wizard) and `os.py` (desktop control). Two dozen others were removed
+on 2026-12-07: profiles for the 01 device, macOS-only assistants, and single
+providers or models of 2024 (`codestral*`, `llama3*`, `groq`, `qwen`, `gemma2`,
+`cerebras`, `bedrock-anthropic`, `e2b`, `obsidian`, `screenpipe`, `aws-docs`,
+`llama31-database`, `snowpark`, `vision`). Each was a few settings plus a prompt of
+up to 2,400 tokens; write a profile of your own from the template instead. Read the
+shipped ones for
 patterns, but derive settings from the tables below — several shipped examples set
 keys that no longer exist.
 
@@ -798,7 +798,7 @@ These are real, reproduced behaviours of the code as it stands. Work around them
 do not assume they are intentional.
 
 1. **The bundled `develop.yaml` and `default.yaml` have no `version:` line.** Every
-   other bundled YAML profile (`fast.yaml`, `vision.yaml`) does. The consequence is
+   other bundled YAML profile (`fast.yaml`) does. The consequence is
    that a fresh install hits the migration prompt on the very first run of the
    default profile, and in a non-interactive environment exits 1 before doing
    anything. Fix: add `version: 0.2.5` to your copy in the user profiles directory.

@@ -162,44 +162,13 @@ Use """ to write multi-line messages.
 
     ### Apply profile
 
-    # Profile shortcuts, which should probably not exist:
-
+    # Profile shortcuts. Later ones win, so `--local --os` is the desktop profile.
     if args.fast:
         args.profile = "fast.yaml"
-
-    if args.vision:
-        args.profile = "vision.yaml"
-
-    if args.os:
-        args.profile = "os.py"
-
     if args.local:
         args.profile = "local.py"
-        if args.vision:
-            # This is local vision, set up moondream!
-            interpreter.toolbox.vision.load()
-        if args.os:
-            args.profile = "local-os.py"
-
-    if args.codestral:
-        args.profile = "codestral.py"
-        if args.vision:
-            args.profile = "codestral-vision.py"
-        if args.os:
-            args.profile = "codestral-os.py"
-
-    if args.assistant:
-        args.profile = "assistant.py"
-
-    if args.llama3:
-        args.profile = "llama3.py"
-        if args.vision:
-            args.profile = "llama3-vision.py"
-        if args.os:
-            args.profile = "llama3-os.py"
-
-    if args.groq:
-        args.profile = "groq.py"
+    if args.os:
+        args.profile = "os.py"
 
     interpreter = profile(
         interpreter,

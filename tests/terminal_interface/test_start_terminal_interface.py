@@ -332,15 +332,9 @@ def test_without_api_base_model_names_are_left_alone(cli):
         ([], "develop.yaml"),
         (["--profile", "custom.yaml"], "custom.yaml"),
         (["--fast"], "fast.yaml"),
-        (["--vision"], "vision.yaml"),
         (["--local"], "local.py"),
-        (["--local", "--vision"], "local.py"),
-        (["--codestral"], "codestral.py"),
-        (["--codestral", "--vision"], "codestral-vision.py"),
-        (["--assistant"], "assistant.py"),
-        (["--llama3"], "llama3.py"),
-        (["--llama3", "--vision"], "llama3-vision.py"),
-        (["--groq"], "groq.py"),
+        (["--os"], "os.py"),
+        (["--local", "--os"], "os.py"),
     ],
 )
 def test_profile_shortcut_flags_select_a_profile_file(cli, argv, expected, monkeypatch):

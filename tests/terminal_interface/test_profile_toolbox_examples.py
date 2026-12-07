@@ -11,6 +11,7 @@ import ast
 import inspect
 import pathlib
 import re
+import sys
 from unittest import mock
 
 import pytest
@@ -71,9 +72,20 @@ def _examples():
                 yield path.name, text[: match.start()].count("\n") + 1, match[1], match[2], node
 
 
-def test_there_are_examples_to_check():
-    """A silent regex change would otherwise turn this file into a no-op."""
-    assert len(list(_examples())) > 40
+def test_the_scanner_still_recognises_a_toolbox_call(tmp_path, monkeypatch):
+    """A silent regex change would otherwise turn this file into a no-op.
+
+    This used to assert "more than 40 examples exist", which held only while
+    two dozen stale profiles were bundled. The scanner is checked against a
+    profile written here instead, so the guard does not depend on how many
+    profiles happen to ship.
+    """
+    (tmp_path / "sample.py").write_text('PROMPT = """call toolbox.mouse.click("Save") then stop"""\n')
+    monkeypatch.setattr(sys.modules[__name__], "PROFILES", tmp_path)
+
+    found = [(module, method) for _, _, module, method, _ in _examples()]
+
+    assert found == [("mouse", "click")]
 
 
 @pytest.mark.parametrize(
