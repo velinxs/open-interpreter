@@ -158,12 +158,12 @@ def test_the_solver_is_offered_to_the_model_only_when_a_key_is_configured(offlin
     monkeypatch.setenv("INTERPRETER_OBSCURA", str(program))
     monkeypatch.delenv(captcha.KEY_VARIABLE, raising=False)
 
-    assert "toolbox.browser.open(url)" in offline_interpreter.toolbox.system_message
+    assert "open(url)" in offline_interpreter.toolbox.system_message
     assert "solve_captcha" not in offline_interpreter.toolbox.system_message
 
     monkeypatch.setenv(captcha.KEY_VARIABLE, "KEY-123")
 
-    assert "toolbox.browser.solve_captcha()" in offline_interpreter.toolbox.system_message
+    assert "solve_captcha()" in offline_interpreter.toolbox.system_message
     assert "KEY-123" not in offline_interpreter.toolbox.system_message
 
 

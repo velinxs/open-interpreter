@@ -10,6 +10,8 @@ from the code, and a model that follows a wrong listing fails through no fault
 of its own.
 """
 
+import re
+
 import pytest
 import tiktoken
 
@@ -18,17 +20,83 @@ _enc = tiktoken.get_encoding("cl100k_base")
 
 
 def _catalogue(listing):
-    """The code block of the listing, without the surrounding prose."""
-    return listing.split("```python")[1].split("```")[0]
+    """The fenced block of the listing, without the surrounding prose."""
+    return listing.split("```")[1]
 
 
-def test_default_listing_is_names_and_required_arguments(offline_interpreter):
-    """The catalogue names arguments, but carries no defaults and no prose."""
+def _calls(listing, module):
+    """The line of calls listed under `toolbox.<module>:`, or None if the module is not expanded."""
+    lines = _catalogue(listing).strip().split("\n")
+    for index, line in enumerate(lines):
+        if line.startswith(f"toolbox.{module}:"):
+            return lines[index + 1].strip()
+    return None
+
+
+def _call_names(listing, module):
+    """The bare names of the calls listed under a module."""
+    return set(re.findall(r"(?:^|, )(\w+)", _calls(listing, module) or ""))
+
+
+def test_each_module_says_what_it_is_for(offline_interpreter):
+    """Every expanded module opens with a sentence about its purpose, then names its calls.
+
+    The listing used to be bare call names. It told a model what it could call
+    and never what anything was for, and in practice the toolbox went unused:
+    nothing said that `toolbox.files` is how to read a file.
+    """
     listing = offline_interpreter.toolbox.system_message
 
-    assert "toolbox.web.search(query, ...)" in listing
+    assert "toolbox.files: read and change files. Use these, not `cat`, `sed -i` or heredocs." in listing
+    assert "toolbox.web: search the web and read a page as markdown" in listing
+    assert "toolbox.files.read(path)" in listing, "one worked example of how a call is written"
     assert "backend=" not in listing, "a default value crept back in"
-    assert "#" not in _catalogue(listing), "descriptions crept back in"
+
+
+def test_every_listed_module_has_a_sentence(offline_interpreter):
+    """No module is listed without a description, in either kind of session.
+
+    A module added to the toolbox without a summary would appear as a bare
+    name again, which is the thing this listing exists to stop.
+    """
+    from interpreter.core.toolbox.listing import MODULE_SUMMARIES, module_of
+
+    toolbox = offline_interpreter.toolbox
+    listed = {
+        module_of(method["brief"])
+        for tool in toolbox._get_all_toolbox_tools_list()
+        for method in toolbox._extract_tool_info(tool)["methods"]
+    }
+
+    assert listed <= set(MODULE_SUMMARIES), listed - set(MODULE_SUMMARIES)
+
+
+def test_the_modules_a_coding_session_uses_come_first(offline_interpreter):
+    """Files and web lead the listing; desktop control is one line at the end.
+
+    It used to open with thirty mouse, keyboard and display calls, which is
+    what a model editing code read first and weighted most.
+    """
+    catalogue = _catalogue(offline_interpreter.toolbox.system_message).strip().split("\n")
+
+    assert catalogue[0].startswith("toolbox.files:")
+    assert catalogue[-1].startswith("toolbox.display, .mouse, .keyboard, .clipboard, .os: desktop control")
+    assert _calls(offline_interpreter.toolbox.system_message, "mouse") is None
+
+
+def test_a_desktop_session_lists_every_desktop_call(offline_interpreter):
+    """With os mode on, mouse, keyboard and display are spelled out call by call.
+
+    Desktop control is a primary feature: in a session that is for it, the
+    model must see `click` and `view` without having to ask.
+    """
+    offline_interpreter.os = True
+    listing = offline_interpreter.toolbox.system_message
+
+    assert "toolbox.display: see the screen" in listing
+    assert {"click", "move", "scroll"} <= _call_names(listing, "mouse")
+    assert "view" in _call_names(listing, "display")
+    assert "desktop control (see the screen" not in listing
 
 
 def test_required_arguments_are_named_in_the_default_listing(offline_interpreter):
@@ -38,11 +106,13 @@ def test_required_arguments_are_named_in_the_default_listing(offline_interpreter
     was called as plyer's `notify(title=..., message=...)`, which is a
     TypeError and a wasted turn.
     """
+    offline_interpreter.os = True
     listing = offline_interpreter.toolbox.system_message
 
-    assert "toolbox.os.notify(text)" in listing
-    assert "toolbox.files.edit(path, original_text, replacement_text)" in listing
-    assert "toolbox.ai.query(text, query, ...)" in listing
+    assert "notify(text)" in _calls(listing, "os")
+    assert "edit(path, original_text, replacement_text)" in _calls(listing, "files")
+    assert "query(text, query, ...)" in _calls(listing, "ai")
+    assert "search(query, ...)" in _calls(listing, "web")
 
 
 def test_variadic_arguments_are_visible(offline_interpreter):
@@ -53,10 +123,11 @@ def test_variadic_arguments_are_visible(offline_interpreter):
     complete, so neither prompted a help() call.
     """
     toolbox = offline_interpreter.toolbox
+    offline_interpreter.os = True
     listing = toolbox.system_message
 
-    assert "toolbox.keyboard.hotkey(*args, ...)" in listing
-    assert "toolbox.mouse.click(*args, ...)" in listing
+    assert "hotkey(*args, ...)" in _calls(listing, "keyboard")
+    assert "click(*args, ...)" in _calls(listing, "mouse")
 
     toolbox.api_listing = "full"
     full = toolbox.system_message
@@ -95,13 +166,13 @@ def test_the_browser_is_listed_only_where_it_can_run(offline_interpreter, monkey
     Each would only answer "obscura is not installed", and the listing ships
     with every request.
     """
-    assert "toolbox.browser." not in offline_interpreter.toolbox.system_message
+    assert "toolbox.browser" not in offline_interpreter.toolbox.system_message
 
     program = tmp_path / "obscura"
     program.write_text("#!/bin/sh\n")
     monkeypatch.setenv("INTERPRETER_OBSCURA", str(program))
 
-    assert "toolbox.browser.open(url)" in offline_interpreter.toolbox.system_message
+    assert "open(url)" in _calls(offline_interpreter.toolbox.system_message, "browser")
 
 
 def test_internal_and_deprecated_methods_are_not_advertised(offline_interpreter, with_browser):
@@ -125,9 +196,11 @@ def test_internal_and_deprecated_methods_are_not_advertised(offline_interpreter,
     full = toolbox.system_message
 
     for name in hidden:
-        assert name not in names, name
         assert name not in full, name
-    assert "toolbox.web.search" in names, "the real methods should survive"
+    assert not {"quit", "go_to_url"} & _call_names(names, "browser")
+    assert "load" not in _call_names(names, "vision")
+    assert "client" not in _call_names(names, "ai2")
+    assert "search" in _call_names(names, "web"), "the real methods should survive"
 
 
 def test_building_the_listing_does_not_start_a_browser(offline_interpreter, with_browser):
@@ -148,6 +221,7 @@ def test_building_the_listing_does_not_start_a_browser(offline_interpreter, with
 def test_every_callable_is_named(offline_interpreter):
     """A model can ask help() for any signature, but only if it knows the name."""
     toolbox = offline_interpreter.toolbox
+    offline_interpreter.os = True  # the session in which every module is spelled out
     listing = toolbox.system_message
 
     for entry in toolbox._get_all_toolbox_tools_signature_and_description():
@@ -155,15 +229,25 @@ def test_every_callable_is_named(offline_interpreter):
         if entry.startswith("#") or not entry:
             continue
         # Properties have no parentheses, so trim the description first.
-        name = entry.split(" # ")[0].split("(")[0].strip()
-        assert name in listing, f"{name} is not discoverable"
+        _, module, name = entry.split(" # ")[0].split("(")[0].strip().split(".")
+        assert name in _call_names(listing, module), f"toolbox.{module}.{name} is not discoverable"
 
 
 def test_listing_stays_within_budget(offline_interpreter):
-    """Names for 61 tools should cost hundreds of tokens, not thousands."""
+    """The listing costs hundreds of tokens, not thousands, in both kinds of session.
+
+    Measured with the browser listed: 408 tokens in an ordinary session (it was
+    438 as bare names, so the sentences cost less than the repeated
+    `toolbox.<module>.` prefixes they replaced) and 572 with every desktop call
+    spelled out.
+    """
     tokens = len(_enc.encode(offline_interpreter.toolbox.system_message))
-    print(f"\ntoolbox listing: {tokens} tokens")
-    assert tokens <= TOOLBOX_LISTING_TOKEN_BUDGET
+    offline_interpreter.os = True
+    desktop_tokens = len(_enc.encode(offline_interpreter.toolbox.system_message))
+    print(f"\ntoolbox listing: {tokens} tokens, {desktop_tokens} in a desktop session")
+
+    assert tokens <= 420
+    assert desktop_tokens <= TOOLBOX_LISTING_TOKEN_BUDGET
 
 
 def test_full_listing_is_still_available(offline_interpreter):

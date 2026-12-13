@@ -12,6 +12,7 @@ from .clipboard.clipboard import Clipboard
 from .display.display import Display
 from .files.files import Files
 from .keyboard.keyboard import Keyboard
+from .listing import grouped_listing
 from .mouse.mouse import Mouse
 from .os.os import Os
 from .vision.vision import Vision
@@ -79,8 +80,19 @@ class Toolbox:
         # not ask — it invents the arguments and burns a turn on the TypeError.
         if self.api_listing == "full":
             catalogue = "\n".join(self._get_all_toolbox_tools_signature_and_description())
+            usage = (
+                "`...` stands for optional arguments. Call `help(toolbox.module.method)` for\n"
+                "those, the return shape and examples. Never guess a signature or a return format."
+            )
         else:
-            catalogue = "\n".join(self._get_all_toolbox_tool_names())
+            # One sentence per module saying what it is for, then its calls.
+            # See listing.py for why bare names were not enough.
+            catalogue = grouped_listing(self)
+            usage = (
+                "Call them from Python as `toolbox.<module>.<call>`, e.g. `toolbox.files.read(path)`. "
+                "`...` is optional arguments:\n`help(toolbox.module.call)` shows them and the return shape. "
+                "Never guess a signature."
+            )
 
         notes = []
         if getattr(self.interpreter.llm, "supports_vision", None) is False:
@@ -115,12 +127,11 @@ Project-specific modules. Loading one runs nothing until you call a function.
 
 `toolbox` is already a variable in your Python namespace. Never import it.
 
-```python
+```
 {catalogue}
 ```
 {note_block}
-`...` stands for optional arguments. Call `help(toolbox.module.method)` for
-those, the return shape and examples. Never guess a signature or a return format.
+{usage}
 {action_block}""".strip()
 
     @system_message.setter
