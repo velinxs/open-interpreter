@@ -1,134 +1,131 @@
+"""Asking the session's model a side question, including over text too long for one request.
+
+`chat` is one question, one answer. `query` and `summarize` are map-reduce:
+split the text, ask the same thing of every piece, then merge the answers
+until one is left. All three talk to the model directly and leave the
+conversation alone.
+"""
+
 from concurrent.futures import ThreadPoolExecutor
+
+CHUNK_TOKENS = 2000
+CHUNK_OVERLAP = 50
+# A local model serves one request at a time anyway, and a remote one has rate
+# limits; unbounded threads bought nothing but a burst.
+MAX_PARALLEL_REQUESTS = 4
+# Each reduce round at least halves the number of answers, so this is far more
+# than any real text needs; it exists so a bug here can never be an endless
+# stream of paid requests again.
+MAX_REDUCE_ROUNDS = 12
+
+
+def _measure(llm):
+    """A function giving the size of a string in tokens, or roughly so."""
+    try:
+        import tiktoken
+
+        encoding = tiktoken.encoding_for_model(llm.model)
+        return lambda text: len(encoding.encode(text))
+    except Exception:
+        # Unknown model or no tokenizer: four characters per token is close
+        # enough for deciding where to cut.
+        return lambda text: len(text) // 4 + 1
 
 
 def split_into_chunks(text, tokens, llm, overlap):
-    import tiktoken
-
+    """`text` in pieces of about `tokens` tokens, each overlapping the last by `overlap`."""
     try:
+        import tiktoken
+
         encoding = tiktoken.encoding_for_model(llm.model)
-        tokenized_text = encoding.encode(text)
-        chunks = []
-        for i in range(0, len(tokenized_text), tokens - overlap):
-            chunk = encoding.decode(tokenized_text[i : i + tokens])
-            chunks.append(chunk)
+        encoded = encoding.encode(text)
+        return [encoding.decode(encoded[start : start + tokens]) for start in range(0, len(encoded), tokens - overlap)]
     except Exception:
-        chunks = []
-        for i in range(0, len(text), tokens * 4 - overlap):
-            chunk = text[i : i + tokens * 4]
-            chunks.append(chunk)
-    return chunks
+        size, step = tokens * 4, (tokens - overlap) * 4
+        return [text[start : start + size] for start in range(0, len(text), step)]
 
 
 def chunk_responses(responses, tokens, llm):
-    import tiktoken
+    """Pack answers, in order, into as few groups of at most `tokens` tokens as will hold them.
 
-    try:
-        encoding = tiktoken.encoding_for_model(llm.model)
-        chunked_responses = []
-        current_chunk = ""
-        current_tokens = 0
-
-        for response in responses:
-            tokenized_response = encoding.encode(response)
-            new_tokens = current_tokens + len(tokenized_response)
-
-            # If the new token count exceeds the limit, handle the current chunk
-            if new_tokens > tokens:
-                # If current chunk is empty or response alone exceeds limit, add response as standalone
-                if current_tokens == 0 or len(tokenized_response) > tokens:
-                    chunked_responses.append(response)
-                else:
-                    chunked_responses.append(current_chunk)
-                    current_chunk = response
-                    current_tokens = len(tokenized_response)
-                continue
-
-            # Add response to the current chunk
-            current_chunk += "\n\n" + response if current_chunk else response
-            current_tokens = new_tokens
-
-        # Add remaining chunk if not empty
-        if current_chunk:
-            chunked_responses.append(current_chunk)
-    except Exception:
-        chunked_responses = []
-        current_chunk = ""
-        current_chars = 0
-
-        for response in responses:
-            new_chars = current_chars + len(response)
-
-            # If the new char count exceeds the limit, handle the current chunk
-            if new_chars > tokens * 4:
-                # If current chunk is empty or response alone exceeds limit, add response as standalone
-                if current_chars == 0 or len(response) > tokens * 4:
-                    chunked_responses.append(response)
-                else:
-                    chunked_responses.append(current_chunk)
-                    current_chunk = response
-                    current_chars = len(response)
-                continue
-
-            # Add response to the current chunk
-            current_chunk += "\n\n" + response if current_chunk else response
-            current_chars = new_chars
-
-        # Add remaining chunk if not empty
-        if current_chunk:
-            chunked_responses.append(current_chunk)
-    return chunked_responses
-
-
-def fast_llm(llm, system_message, user_message):
+    An answer too big to share a group gets one to itself.
     """
-    Creates a temporary chat context to process a single query, then restores the original chat state.
+    size = _measure(llm)
+    groups, current, used = [], [], 0
+    for response in responses:
+        cost = size(response)
+        if current and used + cost > tokens:
+            groups.append("\n\n".join(current))
+            current, used = [], 0
+        current.append(response)
+        used += cost
+    if current:
+        groups.append("\n\n".join(current))
+    return groups
 
-    This is used for auxiliary queries (like summarization) that shouldn't affect the main conversation.
-    Particularly important for local LLMs where creating new instances is expensive.
 
-    Args:
-        llm: The LLM instance to use (typically interpreter.llm)
-        system_message: The system prompt for this specific query
-        user_message: The user message/content to process
+def ask(llm, system_message, user_message):
+    """One question to the model, outside the conversation. Returns its answer as text.
 
-    Returns:
-        str: The LLM's response content
+    Goes through the same auxiliary path as a compaction summary: no tools, no
+    code-execution instructions, and the reply is taken as plain text, so a
+    fenced block in an answer is part of the answer and not something to run.
 
-    Note:
-        This function temporarily replaces the LLM's conversation state (messages and system prompt),
-        runs the query, then restores the original state. This allows us to run one-off queries
-        without disrupting the main conversation context.
+    This replaces `fast_llm`, which got its isolation by swapping the live
+    session's messages and system prompt, calling `interpreter.chat()`, and
+    swapping them back. Run from a thread pool, as it was, several threads
+    swapped the same two attributes at once; and `chat()` is the whole agent
+    loop, so a chunk whose answer contained a code block had it executed.
     """
-    old_messages = llm.interpreter.messages
-    old_system_message = llm.interpreter.system_message
-    try:
-        llm.interpreter.system_message = system_message
-        llm.interpreter.messages = []
-        response = llm.interpreter.chat(user_message)
-        return response[-1].get("content")
-    finally:
-        # Always restore the old state (before returning)
-        llm.interpreter.messages = old_messages
-        llm.interpreter.system_message = old_system_message
+    messages = [
+        {"role": "system", "type": "message", "content": system_message},
+        {"role": "user", "type": "message", "content": user_message},
+    ]
+    return "".join(
+        chunk.get("content") or ""
+        for chunk in llm.run(messages, auxiliary_summary_request=True)
+        if chunk.get("type") == "message" and chunk.get("format") != "reasoning"
+    ).strip()
+
+
+fast_llm = ask  # the old name
+
+
+def _ask_each(llm, system_message, texts):
+    """`ask` for every text, a few at a time, answers in the same order."""
+    if len(texts) == 1:
+        return [ask(llm, system_message, texts[0])]
+    with ThreadPoolExecutor(max_workers=MAX_PARALLEL_REQUESTS) as executor:
+        return list(executor.map(lambda text: ask(llm, system_message, text), texts))
 
 
 def query_map_chunks(chunks, llm, query):
-    """Query the chunks of text using query_chunk_map."""
-    with ThreadPoolExecutor() as executor:
-        responses = list(executor.map(lambda chunk: fast_llm(llm, query, chunk), chunks))
-    return responses
+    """Ask `query` of every chunk."""
+    return _ask_each(llm, query, chunks)
 
 
 def query_reduce_chunks(responses, llm, chunk_size, query):
-    """Reduce query responses in a while loop."""
-    while len(responses) > 1:
-        chunks = chunk_responses(responses, chunk_size, llm)
+    """Merge the answers, round by round, until one is left.
 
-        # Use multithreading to summarize each chunk simultaneously
-        with ThreadPoolExecutor() as executor:
-            summaries = list(executor.map(lambda chunk: fast_llm(llm, query, chunk), chunks))
-
-    return summaries[0]
+    The loop this replaces tested `len(responses) > 1` and never assigned to
+    `responses`: with two or more answers it ran forever, making requests the
+    whole time, and with exactly one it skipped the loop and returned a
+    variable that had never been set.
+    """
+    responses = [response for response in responses if response]
+    if not responses:
+        return ""
+    for _ in range(MAX_REDUCE_ROUNDS):
+        if len(responses) == 1:
+            return responses[0]
+        groups = chunk_responses(responses, chunk_size, llm)
+        if len(groups) >= len(responses):
+            # Every answer is too big to share a group, so packing made no
+            # progress. Pair them up anyway: an oversized request is better
+            # than a loop that cannot end.
+            groups = ["\n\n".join(responses[index : index + 2]) for index in range(0, len(responses), 2)]
+        responses = [response for response in _ask_each(llm, query, groups) if response] or [""]
+    return "\n\n".join(responses)
 
 
 class Ai:
@@ -223,19 +220,17 @@ class Ai:
         if custom_reduce_query == None:
             custom_reduce_query = query
 
-        chunk_size = 2000
-        overlap = 50
+        if not text or not text.strip():
+            return ""  # nothing to ask about, so no request is made
 
-        # Split the text into chunks
-        chunks = split_into_chunks(text, chunk_size, self.toolbox.interpreter.llm, overlap)
+        llm = self.toolbox.interpreter.llm
+        chunks = split_into_chunks(text, CHUNK_TOKENS, llm, CHUNK_OVERLAP)
 
         # (Map) Query each chunk
-        responses = query_map_chunks(chunks, self.toolbox.interpreter.llm, query)
+        responses = query_map_chunks(chunks, llm, query)
 
-        # (Reduce) Compress the responses
-        response = query_reduce_chunks(responses, self.toolbox.interpreter.llm, chunk_size, custom_reduce_query)
-
-        return response
+        # (Reduce) Merge the answers. One chunk has one answer and needs none.
+        return query_reduce_chunks(responses, llm, CHUNK_TOKENS, custom_reduce_query)
 
     def summarize(self, text):
         """

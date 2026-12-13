@@ -696,8 +696,8 @@ Size: 31,819 → 26,721 lines of Python, counting what was added.
   policy), A4 (action files can run code at import through an assignment),
   A5 (spill file in /tmp, predictable name, never deleted), B2 (text-mode
   fallback sends no system message), B5/B6 (default trimming busts the prefix
-  cache; `cache_aware_trim` target ignores the system prompt), B7
-  (`toolbox.ai.query` loops forever), B8-B11.
+  cache; `cache_aware_trim` target ignores the system prompt), B8-B11.
+  B7 (`toolbox.ai.query` looping forever) was fixed on 2026-12-13.
 - **Still open from section 4:** D4's file deletions (the languages are
   opt-in but still shipped), D7 (`local_setup.py` wizard and its 8,000-token
   cap), D8 (profile migration), D9 (server websocket stack), D10 (`safe_mode`),
