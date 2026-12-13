@@ -107,6 +107,41 @@ def test_answers_too_big_to_combine_still_converge():
 
 
 @pytest.mark.timeout(20)
+def test_every_merge_round_at_least_halves_the_answers():
+    """Forty answers that pack badly are merged in six rounds, not thirty-nine.
+
+    Answers a little over half a group cannot share one, except with a small
+    straggler, so packing by size alone shrinks the list by one per round. A
+    long text would then run out of rounds and come back unmerged. Pairing
+    whenever packing fails to halve keeps the number of rounds logarithmic,
+    which is what makes the round cap a safety net and not a limit anyone
+    meets: twelve rounds covers 4,096 chunks.
+    """
+    over_half = "y " * 1100  # two of these do not fit in one 2,000-token group
+    rounds = []
+
+    def reply(system, user):
+        return over_half
+
+    llm = FakeLlm(reply)
+    original = ai_module._ask_each
+
+    def counting(llm_, system, texts):
+        rounds.append(len(texts))
+        return original(llm_, system, texts)
+
+    ai_module_ask_each = ai_module._ask_each
+    try:
+        ai_module._ask_each = counting
+        result = query_reduce_chunks([over_half] * 39 + ["small"], llm, 2000, "merge")
+    finally:
+        ai_module._ask_each = ai_module_ask_each
+
+    assert rounds == [20, 10, 5, 3, 2, 1]
+    assert result == over_half.strip()
+
+
+@pytest.mark.timeout(20)
 def test_the_live_conversation_is_never_touched():
     """The session's messages and system prompt are not swapped, and the agent loop is not run.
 

@@ -13,9 +13,11 @@ CHUNK_OVERLAP = 50
 # A local model serves one request at a time anyway, and a remote one has rate
 # limits; unbounded threads bought nothing but a burst.
 MAX_PARALLEL_REQUESTS = 4
-# Each reduce round at least halves the number of answers, so this is far more
-# than any real text needs; it exists so a bug here can never be an endless
-# stream of paid requests again.
+# Merge rounds within ONE query()/summarize() call; nothing to do with how many
+# turns the agent takes. Every round at least halves the number of answers (the
+# reduce step pairs them when packing would not), so twelve rounds merges 4,096
+# chunks, about eight million tokens of input. It exists so a bug here can
+# never be an endless stream of paid requests again.
 MAX_REDUCE_ROUNDS = 12
 
 
@@ -119,10 +121,12 @@ def query_reduce_chunks(responses, llm, chunk_size, query):
         if len(responses) == 1:
             return responses[0]
         groups = chunk_responses(responses, chunk_size, llm)
-        if len(groups) >= len(responses):
-            # Every answer is too big to share a group, so packing made no
-            # progress. Pair them up anyway: an oversized request is better
-            # than a loop that cannot end.
+        if len(groups) > (len(responses) + 1) // 2:
+            # Packing by size did not at least halve the list: answers just
+            # over half a group each leave it one shorter per round, and
+            # answers bigger than a group leave it no shorter at all. Pair
+            # them up instead. A request somewhat over the group size is fine;
+            # a merge that needs a round per answer is not.
             groups = ["\n\n".join(responses[index : index + 2]) for index in range(0, len(responses), 2)]
         responses = [response for response in _ask_each(llm, query, groups) if response] or [""]
     return "\n\n".join(responses)
